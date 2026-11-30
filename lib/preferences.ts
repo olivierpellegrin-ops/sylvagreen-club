@@ -7,11 +7,15 @@ import { z } from "zod";
 // maintenant pour être lues ce jour-là. Les notifications SMS
 // relèvent du mode réel : jamais stockées en mode simulation.
 
-export interface UserPreferences {
+// Alias de type (et non interface) : les alias d'objets reçoivent une
+// signature d'index implicite, ce qui les rend assignables au champ
+// Prisma `InputJsonValue` de `User.preferences` ; une interface, elle,
+// serait refusée par tsc.
+export type UserPreferences = {
   orderEmails: boolean;
   stepReports: boolean;
   screenReminders: boolean;
-}
+};
 
 export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   orderEmails: true,
