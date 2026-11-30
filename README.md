@@ -51,7 +51,7 @@ Après `Copy-Item .env.example .env`, renseigner dans `.env` un `AUTH_SECRET`
 généré localement (voir `docs/SECRETS.md`). Les autres valeurs par défaut
 conviennent au développement local.
 
-L'application démarre sur http://localhost:3000, l'interface Mailpit
+L'application démarre sur http://localhost:3500, l'interface Mailpit
 sur http://localhost:8026.
 
 ## Ports locaux dédiés
@@ -62,10 +62,14 @@ stack Chemins et Fontaines) :
 
 | Service | Port local |
 |---|---|
-| Application Next.js | 3000 |
+| Application Next.js | 3500 |
 | PostgreSQL 17 | 5433 |
 | Mailpit SMTP | 1026 |
 | Mailpit interface web | 8026 |
+
+Le port de l'application est fixé dans les scripts npm (`next dev -p 3500`)
+pour éviter la bascule automatique de Next.js vers un port de remplacement
+lorsque le port standard est occupé.
 
 ## Règles du chantier
 
