@@ -2,12 +2,21 @@ import Link from "next/link";
 
 // Navigation interne du backoffice animateur : une vue par maquette
 // BO-8 (Session), BO-11 (Joueurs), BO-9 (Affaires), BO-10 (éditeur
-// d'affaires) ; le classement projetable et le calendrier 10 ans
-// s'ajouteront au fil des briques S9. L'écran projetable
-// (/animation/projection) est hors navigation : page plein écran.
+// d'affaires), BO-12 (Classement) et BO-13 (Calendrier des
+// affaires). Les écrans projetables (/animation/projection et
+// /animation/projection/classement) sont hors navigation : pages
+// plein écran.
+
+export type BoTabKey =
+  | "session"
+  | "joueurs"
+  | "affaires"
+  | "editeur"
+  | "classement"
+  | "calendrier";
 
 const BO_TABS: ReadonlyArray<{
-  key: "session" | "joueurs" | "affaires" | "editeur";
+  key: BoTabKey;
   label: string;
   href: string;
 }> = [
@@ -15,13 +24,11 @@ const BO_TABS: ReadonlyArray<{
   { key: "joueurs", label: "Joueurs", href: "/animation/joueurs" },
   { key: "affaires", label: "Affaires", href: "/animation/affaires" },
   { key: "editeur", label: "Éditeur", href: "/animation/affaires/editeur" },
+  { key: "classement", label: "Classement", href: "/animation/classement" },
+  { key: "calendrier", label: "Calendrier", href: "/animation/calendrier" },
 ];
 
-export default function BoTabs({
-  active,
-}: {
-  active: "session" | "joueurs" | "affaires" | "editeur";
-}) {
+export default function BoTabs({ active }: { active: BoTabKey }) {
   return (
     <nav className="anim-tabs">
       {BO_TABS.map((tab) => (
