@@ -987,3 +987,14 @@ h1 {
 .btn-danger:hover {
   background: #8f1e17;
 }
+
+/* S6c : la zone d'action de la fiche empile le retour au catalogue et
+   le bouton principal (la fiche garde une sortie visible à tout
+   moment). */
+
+.fiche-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}

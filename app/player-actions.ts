@@ -44,7 +44,9 @@ export async function takePositionAction(formData: FormData): Promise<void> {
   redirect("/");
 }
 
-// Retrait d'une position du panier (tant que l'étape est ouverte).
+// Retrait d'une position du panier (tant que l'étape est ouverte),
+// puis retour direct au catalogue : le joueur retouche son panier
+// depuis la liste des affaires, pas depuis la fiche.
 export async function removePositionAction(formData: FormData): Promise<void> {
   const parsed = dealIdSchema.safeParse(formData.get("dealId"));
   if (!parsed.success) {
@@ -53,6 +55,7 @@ export async function removePositionAction(formData: FormData): Promise<void> {
   const { membership } = await requirePlayer();
   await removePosition(membership.id, parsed.data);
   revalidatePlayerPages();
+  redirect("/");
 }
 
 // « Valider mes positions » : confirmation du panier du joueur sur
