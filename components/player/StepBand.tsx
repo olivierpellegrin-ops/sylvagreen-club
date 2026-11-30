@@ -11,7 +11,14 @@ export interface StepBandProps {
   positionsCount: number;
 }
 
-const plural = positionsCount > 1 ? "s" : "";
+export default function StepBand({
+  steps,
+  currentStep,
+  playerStatus,
+  positionsCount,
+}: StepBandProps) {
+  const ordered = steps.slice().sort((a, b) => a.step - b.step);
+  const plural = positionsCount > 1 ? "s" : "";
 
   return (
     <div className="stepband">
