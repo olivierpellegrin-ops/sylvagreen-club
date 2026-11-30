@@ -184,6 +184,20 @@ export async function resolveCurrentStep(
       where: { id: target.id },
       data: { status: "CLOSED", validatedAt: new Date() },
     });
+    // Calendrier d'apparition (spec §3.3 / §4.2 : « le moteur exécute
+    // la programmation de l'animateur ») : la validation du jalon n
+    // ouvre le jalon n+1 — les affaires PROGRAMMED dont le jalon
+    // d'apparition est atteint entrent au catalogue et deviennent
+    // souscriptibles. Une affaire d'apparition n est ainsi OPEN pendant
+    // tout le jalon n (bascule faite à la validation du jalon n-1).
+    await tx.deal.updateMany({
+      where: {
+        sessionId: session.id,
+        status: "PROGRAMMED",
+        appearAtStep: { lte: step + 1 },
+      },
+      data: { status: "OPEN" },
+    });
     if (horizonReached) {
       for (const deal of session.deals) {
         for (const position of deal.positions) {

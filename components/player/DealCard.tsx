@@ -22,9 +22,13 @@ const TYPE_LABELS: Record<string, { label: string; badgeClass: string }> = {
 export default function DealCard({
   deal,
   positionTaken = false,
+  isNew = false,
 }: {
   deal: DealWithCount;
   positionTaken?: boolean;
+  // Affaire apparue au catalogue au jalon courant (spec §3.3 :
+  // l'apparition d'une nouvelle affaire est annoncée au groupe).
+  isNew?: boolean;
 }) {
   const type = TYPE_LABELS[deal.type] ?? {
     label: deal.type,
@@ -49,6 +53,9 @@ export default function DealCard({
         <div className="t">
           {deal.name}
           <span className={`badge ${type.badgeClass}`}>{type.label}</span>
+          {isNew && deal.status === "OPEN" ? (
+            <span className="badge b-new">Nouveauté</span>
+          ) : null}
           {deal.isCoupDeCoeur ? (
             <span className="badge b-coup">★ Coup de cœur</span>
           ) : null}
