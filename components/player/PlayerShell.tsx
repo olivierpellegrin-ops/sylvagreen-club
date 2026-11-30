@@ -3,13 +3,16 @@ import type { ReactNode } from "react";
 
 // Cadre applicatif joueur (maquette FO-1) : bandeau SylvaGreen Club,
 // identite du joueur, navigation a cinq onglets, corps de page.
+// Les comptes animateur/administrateur voient un onglet supplementaire
+// vers le mini-cockpit d'animation (brique S5).
 
 export type PlayerTab =
   | "catalogue"
   | "portefeuille"
   | "documents"
   | "guide"
-  | "parametres";
+  | "parametres"
+  | "animation";
 
 const TABS: ReadonlyArray<{ key: PlayerTab; label: string; href: string }> = [
   { key: "catalogue", label: "Catalogue", href: "/" },
@@ -19,17 +22,23 @@ const TABS: ReadonlyArray<{ key: PlayerTab; label: string; href: string }> = [
   { key: "parametres", label: "Paramètres", href: "/parametres" },
 ];
 
+const ANIMATION_TAB = { key: "animation" as PlayerTab, label: "Animation", href: "/animation" };
+
 export default function PlayerShell({
   active,
   userName,
   subtitle,
+  canAnimate = false,
   children,
 }: {
   active: PlayerTab;
   userName: string;
   subtitle: string;
+  canAnimate?: boolean;
   children: ReactNode;
 }) {
+  const tabs = canAnimate ? [...TABS, ANIMATION_TAB] : TABS;
+
   return (
     <div className="app-frame">
       <header className="app-head">
@@ -43,7 +52,7 @@ export default function PlayerShell({
         </div>
       </header>
       <nav className="app-nav">
-        {TABS.map((tab) => (
+        {tabs.map((tab) => (
           <Link
             key={tab.key}
             href={tab.href}

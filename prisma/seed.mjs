@@ -57,23 +57,52 @@ function creditBailSchedule(acompteCents, avancementCents, loyerCents, vrCents) 
   return entries;
 }
 
+// Empreinte d'un échéancier (mois|phase|montant), indépendante de
+// l'ordre : détecte un calibrage périmé dans une base de démonstration.
+function scheduleFingerprint(entries) {
+  return entries
+    .map((entry) => entry.monthIndex + "|" + entry.phase + "|" + entry.amountCents)
+    .sort()
+    .join(";");
+}
+
 async function upsertDeal(sessionId, identity, schedule, events) {
   let deal = await prisma.deal.findFirst({
     where: { sessionId, name: identity.name },
   });
   if (!deal) {
     deal = await prisma.deal.create({ data: { ...identity, sessionId } });
+    console.log("Affaire créée : " + identity.name);
+  } else {
+    console.log("Affaire déjà présente : " + identity.name);
+  }
+
+  // L'échéancier est (re)créé s'il diffère du calibrage attendu : le
+  // seed reste idempotent mais rattrape une base de démonstration
+  // créée avec un calibrage antérieur (brique S5 : la souscription de
+  // capital devient une échéance ACOMPTE au mois 0, convention moteur
+  // « ACOMPTE = flux de souscription du joueur »).
+  const existing = await prisma.scheduleEntry.findMany({
+    where: { dealId: deal.id },
+  });
+  if (scheduleFingerprint(existing) !== scheduleFingerprint(schedule)) {
+    await prisma.scheduleEntry.deleteMany({ where: { dealId: deal.id } });
     await prisma.scheduleEntry.createMany({
       data: schedule.map((entry) => ({ ...entry, dealId: deal.id })),
     });
-    for (const event of events) {
+    console.log(
+      "Échéancier recalé sur le calibrage courant : " + identity.name
+    );
+  }
+
+  // Événements idempotents par libellé (rattrapage si la liste évolue).
+  for (const event of events) {
+    const present = await prisma.gameEvent.findFirst({
+      where: { dealId: deal.id, label: event.label },
+    });
+    if (!present) {
       await prisma.gameEvent.create({ data: { ...event, dealId: deal.id } });
     }
-    console.log(
-      "Affaire créée : " + identity.name + " (" + schedule.length + " échéances)"
-    );
-  } else {
-    console.log("Affaire déjà présente : " + identity.name);
   }
 }
 
@@ -185,7 +214,16 @@ async function main() {
       appearAtStep: 0,
       status: "OPEN",
     },
+    // Convention moteur (S5) : la phase ACOMPTE est le flux de
+    // souscription du joueur — ici la souscription de la levée, dont
+    // chaque souscripteur porte 10 % (part de 50 000 €).
     [
+      {
+        monthIndex: 0,
+        phase: "ACOMPTE",
+        label: "Souscription de capital (part de 50 000 €)",
+        amountCents: 50000000,
+      },
       {
         monthIndex: 84,
         phase: "SORTIE",
