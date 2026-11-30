@@ -199,6 +199,65 @@ export async function resolveCurrentStep(
   return { step, transactions: transactions.length, horizonReached };
 }
 
+export interface ResetResult {
+  positions: number;
+  playerSteps: number;
+  transactions: number;
+  dealsReopened: number;
+  eventsHidden: number;
+}
+
+// Réinitialisation de la simulation d'une session (cockpit animateur) :
+// remet la partie à zéro pour rejouer une session de démonstration.
+// Retour à l'état post-seed : jalons T0 → T4 réouverts, trésoreries à
+// l'enveloppe de départ, positions et statuts de saisie effacés,
+// journal vidé (il est de toute façon réécrit depuis l'origine à la
+// première validation), affaires closes par remplissage rouvertes,
+// événements scénarisés re-masqués (maîtrise du suspense), chrono
+// arrêté. Les échéanciers et définitions d'affaires du seed ne sont
+// pas touchés. Atomique.
+export async function resetSimulation(sessionId: string): Promise<ResetResult> {
+  return prisma.$transaction(async (tx) => {
+    const positions = await tx.position.deleteMany({
+      where: { membership: { sessionId } },
+    });
+    const playerSteps = await tx.playerStep.deleteMany({
+      where: { membership: { sessionId } },
+    });
+    const transactions = await tx.cashTransaction.deleteMany({
+      where: { membership: { sessionId } },
+    });
+    const dealsReopened = await tx.deal.updateMany({
+      where: { sessionId, status: "CLOSED" },
+      data: { status: "OPEN" },
+    });
+    const eventsHidden = await tx.gameEvent.updateMany({
+      where: { deal: { sessionId } },
+      data: { isRevealed: false },
+    });
+    await tx.sessionStep.updateMany({
+      where: { sessionId },
+      data: { status: "OPEN", validatedAt: null },
+    });
+    await tx.membership.updateMany({
+      where: { sessionId },
+      data: { cashCents: INITIAL_CASH_CENTS },
+    });
+    await tx.clubSession.update({
+      where: { id: sessionId },
+      data: { stepEndsAt: null },
+    });
+
+    return {
+      positions: positions.count,
+      playerSteps: playerSteps.count,
+      transactions: transactions.count,
+      dealsReopened: dealsReopened.count,
+      eventsHidden: eventsHidden.count,
+    };
+  });
+}
+
 // Gains encaissés par un joueur : somme des flux versés à ce jour
 // (kind FLOW du journal, hors souscriptions).
 export async function gainsEncaissesCents(membershipId: string): Promise<number> {

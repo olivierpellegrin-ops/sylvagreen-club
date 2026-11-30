@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { resolveCurrentStep } from "@/lib/simulation";
+import { resetSimulation, resolveCurrentStep } from "@/lib/simulation";
 
 // Actions du mini-cockpit animateur (brique S5). Barrière niveau 2 de
 // la spec §3.2 bis : la validation explicite de l'animateur est le seul
@@ -65,4 +65,16 @@ export async function stopChronoAction(): Promise<void> {
   });
   revalidatePath("/animation");
   revalidatePath("/");
+}
+
+// Réinitialisation de la simulation (outil de démonstration) : remet
+// la partie à zéro — jalons réouverts, trésoreries à l'enveloppe de
+// départ, positions et journal effacés, événements re-masqués — pour
+// rejouer une session complète. Réservée à l'animateur.
+export async function resetSimulationAction(): Promise<void> {
+  const { sessionId } = await requireAnimatorSession();
+  await resetSimulation(sessionId);
+  revalidatePath("/animation");
+  revalidatePath("/");
+  revalidatePath("/portefeuille");
 }

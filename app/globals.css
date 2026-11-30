@@ -975,3 +975,15 @@ h1 {
     width: 100%;
   }
 }
+
+/* Bouton destructif (réinitialisation de la simulation, cockpit
+   animateur) : rouge charte, réservé aux actions irréversibles. */
+
+.btn-danger {
+  background: var(--sg-red);
+  color: #ffffff;
+}
+
+.btn-danger:hover {
+  background: #8f1e17;
+}
