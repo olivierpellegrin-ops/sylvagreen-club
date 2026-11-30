@@ -29,12 +29,16 @@ import StepBand from "@/components/player/StepBand";
 // (règle actée avec Olivier) : KPI « Valeur totale » = trésorerie +
 // capital engagé (enveloppe + gains encaissés à ce jour), « Gains
 // potentiels » = valorisation du classement (spec §4.3), journal
-// agrégé par étape, affaire et phase. Brique S7d (décision
-// d'Olivier) : le graphique devient un BAR-GRAPHE vertical pleine
-// hauteur — trois barres par jalon (trésorerie, positions, gains
-// potentiels), échelle en kilo-euros ancrée à zéro, plafond = valeur
-// maximale, jalons projetés estompés ; le journal est trié
-// strictement par date simulée décroissante.
+// agrégé par étape, affaire et phase. Brique S7d : journal trié
+// strictement par date simulée décroissante. Brique S7e (retour
+// d'Olivier : « on ne voit pas les données ») : le graphique devient
+// un BAR-GRAPHE EMPILO pleine hauteur — une seule colonne par jalon,
+// segments trésorerie puis positions puis gains potentiels empilés
+// du bas vers le haut, échelle en kilo-euros ancrée à zéro, plafond
+// = total maximal, légende EN BAS de la carte ; le viewBox est
+// calibré sur la largeur réelle de la carte (~442 px : la grille
+// deux colonnes du cadre 1000 px réduit un viewBox 720 à ~0,6,
+// rendant les étiquettes illisibles), 1 unité SVG ≈ 1 pixel rendu.
 
 const TYPE_LABELS: Record<string, { label: string; badgeClass: string }> = {
   CREDIT_BAIL: { label: "Crédit-bail", badgeClass: "b-cb" },
@@ -419,33 +423,56 @@ export default async function PortefeuillePage() {
       : `Étape ${currentStep + 1}/5 · ${membership.session.name}`;
   const canAnimate = user.role === "ANIMATOR" || user.role === "ADMIN";
 
-  // Géométrie du bar-graphe SVG (brique S7d, repère 720 × 320) :
-  // barres ancrées sur l'axe zéro, la valeur maximale des trois
-  // séries calée sur le plafond du conteneur — le graphe occupe
-  // toute la hauteur de son cadre et l'échelle est en kilo-euros.
-  const W = 720;
-  const H = 320;
+  // Géométrie du bar-graphe empilé (brique S7e, repère 460 × 380) :
+  // viewBox calibré sur la largeur réelle de rendu (~442 px) pour
+  // que 1 unité SVG ≈ 1 pixel et des étiquettes lisibles. Une seule
+  // colonne par jalon, segments empilés trésorerie/positions/
+  // potentiels ancrés sur l'axe zéro, le total maximal calé sur le
+  // plafond du conteneur.
+  const W = 460;
+  const H = 380;
   const PAD_L = 46;
-  const PAD_R = 8;
+  const PAD_R = 6;
   const PAD_T = 22;
-  const PAD_B = 40;
+  const PAD_B = 36;
   const colW = (W - PAD_L - PAD_R) / Math.max(1, points.length);
+  const barW = Math.min(54, colW * 0.62);
   const seriesMax = Math.max(
     INITIAL_CASH_CENTS,
-    ...points.map((point) =>
-      Math.max(point.cashCents, point.engagedCents, point.potentialCents)
+    ...points.map(
+      (point) =>
+        point.cashCents + point.engagedCents + point.potentialCents
     )
   );
   const range = Math.max(1, seriesMax);
   const y = (value: number): number =>
     PAD_T + ((seriesMax - value) / range) * (H - PAD_T - PAD_B);
-  // Centre du groupe de barres du jalon.
+  // Centre de la colonne du jalon.
   const xOf = (step: number): number => PAD_L + colW * (step + 0.5);
-  const barW = Math.min(24, colW * 0.22);
-  const barGap = 5;
-  const groupW = CHART_SERIES.length * barW + (CHART_SERIES.length - 1) * barGap;
   // Valeur arrondie en kilo-euros (étiquettes du graphe).
   const kEuros = (cents: number): number => Math.round(cents / 100_000);
+
+  // Colonnes empilées : segments du bas vers le haut (trésorerie,
+  // positions, gains potentiels), chacun avec sa position et sa
+  // hauteur — l'étiquette n'est posée que si le segment est assez
+  // haut pour la porter.
+  const columns = points.map((point) => {
+    let stacked = 0;
+    const segments = CHART_SERIES.map((series) => {
+      const value = series.value(point);
+      const segment = {
+        key: series.key,
+        label: series.label,
+        color: series.color,
+        valueCents: value,
+        yTop: y(stacked + value),
+        height: y(stacked) - y(stacked + value),
+      };
+      stacked += value;
+      return segment;
+    });
+    return { point, segments, totalCents: stacked };
+  });
 
   return (
     <PlayerShell
@@ -564,14 +591,118 @@ export default async function PortefeuillePage() {
       <div className="grid2">
         <div className="card">
           <h3 className="card-t">Trésorerie, positions et gains par étape</h3>
+          <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: "block" }}>
+            {/* Lignes de référence : plafond (= total maximal),
+                tiers et axe zéro — les colonnes descendent jusqu'à
+                l'axe, en bas du conteneur. */}
+            {[seriesMax, seriesMax * (2 / 3), seriesMax / 3, 0].map(
+              (value, index) => (
+                <g key={index}>
+                  <line
+                    x1={PAD_L}
+                    y1={y(value)}
+                    x2={W - PAD_R}
+                    y2={y(value)}
+                    stroke={value === 0 ? "#94a3b8" : "#e2e8f0"}
+                  />
+                  <text x={4} y={y(value) + 4} fontSize={11} fill="#94a3b8">
+                    {kEuros(value)} k€
+                  </text>
+                </g>
+              )
+            )}
+            {columns.map(({ point, segments, totalCents }) => (
+              <g key={point.step} opacity={point.projected ? 0.5 : 1}>
+                {segments.map((segment) => (
+                  <g key={segment.key}>
+                    <rect
+                      x={xOf(point.step) - barW / 2}
+                      y={segment.yTop}
+                      width={barW}
+                      height={Math.max(0, segment.height)}
+                      fill={segment.color}
+                    >
+                      <title>
+                        {`${segment.label} · É${point.step + 1}${point.projected ? " (prévu)" : ""} : ${euros(segment.valueCents)}`}
+                      </title>
+                    </rect>
+                    {segment.valueCents > 0 && segment.height >= 15 ? (
+                      <text
+                        x={xOf(point.step)}
+                        y={segment.yTop + segment.height / 2 + 4}
+                        fontSize={10.5}
+                        fontWeight={600}
+                        fill={segment.key === "potential" ? "#1f2937" : "#ffffff"}
+                        textAnchor="middle"
+                      >
+                        {kEuros(segment.valueCents)}
+                      </text>
+                    ) : null}
+                  </g>
+                ))}
+                {/* Total de la colonne, au-dessus du segment le plus
+                    haut ; ellipse orange pointillée autour du total
+                    des étapes de souscription. */}
+                <text
+                  x={xOf(point.step)}
+                  y={y(totalCents) - 6}
+                  fontSize={11}
+                  fontWeight={700}
+                  fill="#334155"
+                  textAnchor="middle"
+                >
+                  {kEuros(totalCents)} k€
+                </text>
+                {point.newPositions > 0 ? (
+                  <ellipse
+                    cx={xOf(point.step)}
+                    cy={y(totalCents) - 9.5}
+                    rx={19}
+                    ry={9}
+                    fill="none"
+                    stroke="#d97706"
+                    strokeWidth={1.5}
+                    strokeDasharray="2,2"
+                  >
+                    <title>
+                      {`Nouvelle souscription à l'étape É${point.step + 1}`}
+                    </title>
+                  </ellipse>
+                ) : null}
+                <text
+                  x={xOf(point.step)}
+                  y={H - PAD_B + 15}
+                  fontSize={10.5}
+                  fontWeight={600}
+                  fill={point.projected ? "#cbd5e1" : "#475569"}
+                  textAnchor="middle"
+                >
+                  É{point.step + 1}
+                  {point.projected ? " (prévu)" : ""}
+                </text>
+                <text
+                  x={xOf(point.step)}
+                  y={H - PAD_B + 28}
+                  fontSize={10}
+                  fill={point.projected ? "#cbd5e1" : "#64748b"}
+                  textAnchor="middle"
+                >
+                  {simDate(point.month)}
+                </text>
+              </g>
+            ))}
+          </svg>
+          {/* Légende en bas du conteneur (brique S7e : sous le
+              graphe, elle ne prend plus la première place). */}
           <div
             style={{
               display: "flex",
               flexWrap: "wrap",
-              gap: "4px 14px",
-              fontSize: 11,
-              color: "#64748b",
-              margin: "0 0 8px",
+              justifyContent: "center",
+              gap: "4px 16px",
+              fontSize: 12,
+              color: "#475569",
+              margin: "10px 0 0",
             }}
           >
             {CHART_SERIES.map((series) => (
@@ -582,8 +713,8 @@ export default async function PortefeuillePage() {
                 <i
                   style={{
                     display: "inline-block",
-                    width: 10,
-                    height: 10,
+                    width: 11,
+                    height: 11,
                     borderRadius: 2,
                     background: series.color,
                   }}
@@ -592,97 +723,13 @@ export default async function PortefeuillePage() {
               </span>
             ))}
           </div>
-          <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: "block" }}>
-            {/* Lignes de référence : plafond (= valeur maximale),
-                mi-hauteur et axe zéro — les barres descendent
-                jusqu'à l'axe. */}
-            {[seriesMax, seriesMax / 2, 0].map((value, index) => (
-              <g key={index}>
-                <line
-                  x1={PAD_L}
-                  y1={y(value)}
-                  x2={W - PAD_R}
-                  y2={y(value)}
-                  stroke={value === 0 ? "#94a3b8" : "#e2e8f0"}
-                />
-                <text x={4} y={y(value) + 3} fontSize={9} fill="#94a3b8">
-                  {kEuros(value)} k€
-                </text>
-              </g>
-            ))}
-            {points.map((point) => (
-              <g
-                key={point.step}
-                opacity={point.projected ? 0.45 : 1}
-              >
-                {CHART_SERIES.map((series, index) => {
-                  const value = series.value(point);
-                  const barX =
-                    xOf(point.step) - groupW / 2 + index * (barW + barGap);
-                  const topY = y(value);
-                  return (
-                    <g key={series.key}>
-                      <rect
-                        x={barX}
-                        y={topY}
-                        width={barW}
-                        height={Math.max(0, H - PAD_B - topY)}
-                        fill={series.color}
-                        rx={2}
-                      >
-                        <title>
-                          {`${series.label} · É${point.step + 1}${point.projected ? " (prévu)" : ""} : ${euros(value)}`}
-                        </title>
-                      </rect>
-                      {value > 0 ? (
-                        <text
-                          x={barX + barW / 2}
-                          y={topY - 4}
-                          fontSize={7.5}
-                          fill="#64748b"
-                          textAnchor="middle"
-                        >
-                          {kEuros(value)}k
-                        </text>
-                      ) : null}
-                    </g>
-                  );
-                })}
-                {point.newPositions > 0 ? (
-                  <circle
-                    cx={xOf(point.step)}
-                    cy={11}
-                    r={7}
-                    fill="none"
-                    stroke="#d97706"
-                    strokeWidth={1.5}
-                    strokeDasharray="2,2"
-                  >
-                    <title>
-                      {`Nouvelle souscription à l'étape É${point.step + 1}`}
-                    </title>
-                  </circle>
-                ) : null}
-                <text
-                  x={xOf(point.step)}
-                  y={H - PAD_B + 14}
-                  fontSize={9.5}
-                  fill={point.projected ? "#cbd5e1" : "#64748b"}
-                  textAnchor="middle"
-                >
-                  É{point.step + 1}
-                  {point.projected ? " (prévu)" : ""} · {simDate(point.month)}
-                </text>
-              </g>
-            ))}
-          </svg>
           <div className="courbe-note">
-            Barres = étapes de simulation, échelle en kilo-euros. Vert =
-            trésorerie (réinvestissable), or = capital engagé dans les
-            affaires vivantes, vert clair = gains potentiels restant à
-            percevoir. Pointillé orange en haut = étape de souscription.
-            Étapes estompées = projections sur les échéanciers courants
-            (aléas non révélés possibles).
+            Une colonne par étape, segments empilés (bas → haut) :
+            trésorerie, capital engagé, gains potentiels restant à
+            percevoir ; total en kilo-euros au sommet, échelle en
+            kilo-euros. Ellipse orange pointillée = étape de
+            souscription. Étapes estompées = projections (aléas non
+            révélés possibles).
           </div>
         </div>
 
