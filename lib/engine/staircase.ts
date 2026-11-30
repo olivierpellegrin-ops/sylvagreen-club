@@ -1,31 +1,41 @@
 import type { EngineFlow } from "./types";
 
-// Courbe de valeur du portefeuille (brique S7, spec §4.1 « courbe de
-// valeur du portefeuille ») : courbe en escalier, une marche par pas
-// de simulation, de la valeur du joueur au fil des jalons T0 → T4.
+// Barres de valeur du portefeuille (brique S7d, spec §4.1 « courbe de
+// valeur du portefeuille ») : pour chaque jalon T0 → T4, trois barres
+// — trésorerie, positions (capital engagé) et gains potentiels.
+// Décision actée avec Olivier (30/11, S7d) : la courbe en escalier de
+// S7c restait illisible tant les encaissements sont petits devant
+// l'enveloppe ; un bar-graphe vertical en kilo-euros, ancré à zéro et
+// calé sur le plafond du conteneur, montre d'un coup d'œil où est
+// l'argent du joueur à chaque étape. Le module reste générique sur le
+// nombre de jalons (T0 → T4 aujourd'hui, jusqu'à T10 si le jeu
+// s'allonge).
 //
-// Sémantique actée avec Olivier (brique S7c) : la valeur au jalon n
-// est la TRÉSORERIE + LE CAPITAL ENGAGÉ des positions détenues, soit
-// l'enveloppe de départ + les gains encaissés à la fin de la fenêtre
-// du jalon (mois < (n + 1) × pas). La mise d'une position active est
-// comptée à son coût et ses acomptes débités de la trésorerie
-// l'annulent exactement : la courbe ne baisse donc pas à la
-// souscription, elle CROÎT à chaque loyer versé — les gains
-// retombent dans la trésorerie et se réinvestissent au jalon
-// suivant (spec §3.3). Une affaire perdue cesse simplement de faire
-// croître la courbe.
+// Trois séries, en fin de fenêtre du jalon (mois < (n + 1) × pas) :
+// - TRÉSORERIE : enveloppe de départ + flux passés signés (acomptes
+//   débités, loyers encaissés) — l'argent liquide, réinvestissable ;
+// - POSITIONS (capital engagé) : acomptes versés dans les affaires
+//   vivantes à ce jalon (une affaire dont tout l'échéancier est
+//   échue ou tronquée par un CLOSE ne pèse plus : son capital est
+//   revenu en trésorerie ou perdu) ;
+// - GAINS POTENTIELS : encaissements restant à percevoir au-delà de
+//   la fenêtre, sur les échéanciers transformés par les événements
+//   révélés.
 //
-// L'ancienne définition (trésorerie + gains potentiels, les flux
-// futurs pré-comptés à chaque jalon) rendait la courbe quasi plate :
-// un loyer encaissé sortait des « potentiels » au même moment où il
-// entrait en trésorerie.
+// Convention moteur (spec §6.4) : le journal de trésorerie étant
+// réécrit depuis l'origine à chaque validation (lib/simulation.ts),
+// recalculer les flux depuis les positions redonne exactement le
+// journal pour les mois passés : une seule source de vérité.
 //
-// Les jalons non encore validés sont des PROJECTIONS (points grisés
-// à l'écran, maquette FO-4) : mêmes formules, mêmes échéanciers
-// transformés par les événements révélés, mais le futur peut encore
-// être modifié par des événements non révélés.
+// Les jalons non encore validés sont des PROJECTIONS (barres
+// estompées à l'écran, maquette FO-4) : mêmes formules, mêmes
+// échéanciers, mais le futur peut encore être modifié par des
+// événements non révélés.
+//
+// NB : le fichier garde son nom historique staircase.ts (brique S7)
+// pour éviter une suppression + recréation via le connecteur GitHub.
 
-export interface StairPosition {
+export interface PortfolioPosition {
   // Jalon de prise de position : les flux du joueur ne courent qu'à
   // partir de ce jalon (garde du moteur flowStep >= takenAtStep).
   takenAtStep: number;
@@ -34,7 +44,7 @@ export interface StairPosition {
   flows: EngineFlow[];
 }
 
-export interface StairInput {
+export interface PortfolioInput {
   initialCashCents: number;
   stepDurationMonths: number;
   // Nombre de jalons de la session (T0 → T4 = 5).
@@ -42,25 +52,28 @@ export interface StairInput {
   // Dernier jalon validé par l'animateur (statut CLOSED) ; null si
   // aucun jalon n'est encore validé.
   lastValidatedStep: number | null;
-  positions: StairPosition[];
+  positions: PortfolioPosition[];
 }
 
-export interface StairPoint {
+export interface PortfolioBar {
   // Jalon (0 = T0, 4 = T4).
   step: number;
   // Mois simulé de fin de fenêtre du jalon : (step + 1) × pas.
   month: number;
-  // Valeur du joueur à la fin du jalon : enveloppe + gains
-  // encaissés à ce jour (trésorerie + capital engagé).
-  valueCents: number;
-  // Jalon non encore validé : valeur projetée.
+  // Trésorerie en fin de fenêtre : enveloppe + flux passés signés.
+  cashCents: number;
+  // Capital engagé : acomptes versés dans les affaires vivantes.
+  engagedCents: number;
+  // Gains potentiels : encaissements restant à percevoir.
+  potentialCents: number;
+  // Jalon non encore validé : barres projetées.
   projected: boolean;
-  // Positions souscrites pendant ce jalon (marqueur de souscription,
-  // pointillé orange de la maquette FO-4).
+  // Positions souscrites pendant ce jalon (marqueur de
+  // souscription, pointillé orange de la maquette FO-4).
   newPositions: number;
 }
 
-export function staircaseValues(input: StairInput): StairPoint[] {
+export function portfolioBars(input: PortfolioInput): PortfolioBar[] {
   const {
     initialCashCents,
     stepDurationMonths,
@@ -73,15 +86,12 @@ export function staircaseValues(input: StairInput): StairPoint[] {
     return [];
   }
 
-  const points: StairPoint[] = [];
+  const bars: PortfolioBar[] = [];
   for (let step = 0; step < stepCount; step += 1) {
     const through = (step + 1) * stepDurationMonths;
-    // Gains encaissés à la fin de la fenêtre du jalon : seuls les
-    // encaissements (direction > 0) versés avant la frontière
-    // comptent. Les acomptes sont couverts par la mise engagée, la
-    // courbe ne redescend jamais : elle marque le pas si aucun loyer
-    // n'est versé et croît à chaque encaissement.
-    let encaisse = 0;
+    let cash = initialCashCents;
+    let engaged = 0;
+    let potential = 0;
     let newPositions = 0;
 
     for (const position of positions) {
@@ -93,20 +103,38 @@ export function staircaseValues(input: StairInput): StairPoint[] {
       if (position.takenAtStep > step) {
         continue;
       }
+      // Affaire vivante à ce jalon : il reste des flux au-delà de la
+      // fenêtre. Une affaire dont tout l'échéancier est échu ou
+      // tronqué par un CLOSE révélé est morte : son capital est
+      // revenu en trésorerie (VR, sortie) ou est perdu (défaut).
+      const alive = position.flows.some((flow) => flow.month >= through);
       for (const flow of position.flows) {
-        if (flow.month < through && flow.direction > 0) {
-          encaisse += flow.amountCents;
+        if (flow.month < through) {
+          // Acomptes débités et loyers encaissés : trésorerie.
+          cash += flow.direction * flow.amountCents;
+          if (flow.direction < 0 && alive) {
+            // Acompte versé dans une affaire encore vivante à ce
+            // jalon : capital engagé.
+            engaged += flow.amountCents;
+          }
+        } else if (flow.direction > 0) {
+          // Encaissement à venir : gain potentiel.
+          potential += flow.amountCents;
         }
+        // Acompte pas encore débité : encore en trésorerie, il ne
+        // pèse ni en engagé ni en potentiel.
       }
     }
 
-    points.push({
+    bars.push({
       step,
       month: through,
-      valueCents: initialCashCents + encaisse,
+      cashCents: cash,
+      engagedCents: engaged,
+      potentialCents: potential,
       projected: lastValidatedStep === null || step > lastValidatedStep,
       newPositions,
     });
   }
-  return points;
+  return bars;
 }
