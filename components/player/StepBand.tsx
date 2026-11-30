@@ -8,9 +8,10 @@ import {
 // barrière à deux niveaux, spec §3.2 bis) : statut de chaque jalon de
 // session et bouton unique d'état du joueur — « Valider mes
 // positions » quand la saisie est en cours, « Éditer mes positions »
-// une fois confirmé (l'édition déverrouille le statut, la
-// reconfirmation remplace l'horodatage), « Je passe cette étape » en
-// action secondaire. Le bouton se fige quand l'étape passe en calcul.
+// une fois confirmé (reprise du jeton de saisie : le joueur repasse
+// « en cours » et devra re-valider pour rendre le jeton), « Je passe
+// cette étape » en action secondaire. Le bouton se fige quand
+// l'étape passe en calcul.
 
 export interface StepBandProps {
   steps: ReadonlyArray<{ step: number; status: string }>;

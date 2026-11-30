@@ -3,9 +3,10 @@ import { removePositionAction } from "@/app/player-actions";
 import { euros } from "@/lib/format";
 
 // Panier de l'étape (brique S6, spec §4.1 « panier multi-positions ») :
-// positions prises au jalon courant, retouchables librement jusqu'à
-// la validation de l'étape par l'animateur. Chaque édition
-// déverrouille le statut de saisie du joueur (barrière niveau 1).
+// positions prises au jalon courant. Jeton de saisie (S6d) : les
+// retraits ne sont possibles que tant que le joueur détient son
+// jeton ; après « Valider mes positions », le panier est figé
+// jusqu'à « Éditer mes positions » dans le bandeau.
 
 export interface PanierRow {
   dealId: string;
@@ -17,9 +18,11 @@ export interface PanierRow {
 export default function Panier({
   positions,
   editable,
+  lockedNote,
 }: {
   positions: PanierRow[];
   editable: boolean;
+  lockedNote?: string | null;
 }) {
   return (
     <section className="card">
@@ -30,23 +33,30 @@ export default function Panier({
           ou déclarer « Je passe cette étape ».
         </p>
       ) : (
-        positions.map((position) => (
-          <div className="panier-row" key={position.dealId}>
-            <span className="pr-name">{position.dealName}</span>
-            <span className="badge b-cap">{position.typeLabel}</span>
-            <span className="pr-invested">
-              {euros(position.investedCents)} engagés
-            </span>
-            {editable ? (
-              <form action={removePositionAction}>
-                <input type="hidden" name="dealId" value={position.dealId} />
-                <button type="submit" className="pbtn ghost tiny">
-                  Retirer
-                </button>
-              </form>
-            ) : null}
-          </div>
-        ))
+        <>
+          {!editable && lockedNote ? (
+            <p className="muted small" style={{ marginBottom: "10px" }}>
+              {lockedNote}
+            </p>
+          ) : null}
+          {positions.map((position) => (
+            <div className="panier-row" key={position.dealId}>
+              <span className="pr-name">{position.dealName}</span>
+              <span className="badge b-cap">{position.typeLabel}</span>
+              <span className="pr-invested">
+                {euros(position.investedCents)} engagés
+              </span>
+              {editable ? (
+                <form action={removePositionAction}>
+                  <input type="hidden" name="dealId" value={position.dealId} />
+                  <button type="submit" className="pbtn ghost tiny">
+                    Retirer
+                  </button>
+                </form>
+              ) : null}
+            </div>
+          ))}
+        </>
       )}
     </section>
   );

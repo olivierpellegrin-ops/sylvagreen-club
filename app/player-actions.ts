@@ -26,8 +26,8 @@ function revalidatePlayerPages() {
   revalidatePath("/portefeuille");
 }
 
-// Confirmation d'ordre (FO-3) : crée la position, déverrouille le
-// statut de saisie et ramène au catalogue (panier visible).
+// Confirmation d'ordre (FO-3) : crée la position (le joueur détient
+// son jeton de saisie, S6d) et ramène au catalogue (panier visible).
 export async function takePositionAction(formData: FormData): Promise<void> {
   const parsed = dealIdSchema.safeParse(formData.get("dealId"));
   if (!parsed.success) {
