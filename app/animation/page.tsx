@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { buildClubSignals } from "@/lib/animation";
 
 import Chrono from "@/components/player/Chrono";
+import BoTabs from "@/components/animation/BoTabs";
 import SignalsGrid from "@/components/animation/SignalsGrid";
 
 import {
@@ -24,9 +25,10 @@ import {
 // direct où en est chaque joueur (horodatages de confirmation et de
 // reconfirmation) ; le forçage de fin d'étape considère les absents
 // comme « je passe ». L'écran projetable (/animation/projection)
-// porte la barre de signaux au grand écran du groupe. Les vues
-// Affaires, Joueurs, classement projetable, éditeur d'affaires et
-// calendrier 10 ans arrivent avec les briques S9 suivantes.
+// porte la barre de signaux au grand écran du groupe. La vue Joueurs
+// (BO-11) est en ligne ; les vues Affaires, classement projetable,
+// éditeur d'affaires et calendrier 10 ans arrivent avec les briques
+// S9 suivantes.
 
 const STEP_LABELS = ["T0", "T1", "T2", "T3", "T4"];
 
@@ -99,6 +101,7 @@ export default async function AnimationPage() {
           Vue « Session » : pilotage de la barrière d&apos;étape du club.
         </p>
       </header>
+      <BoTabs active="session" />
 
       <div className="anim-state">
         <div className="stat">
