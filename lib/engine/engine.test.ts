@@ -56,7 +56,7 @@ function creditBailEntries(): EngineEntry[] {
 
 // Lesbats (crédit-bail, seed de démonstration) : acompte 72 000 €,
 // part d'un souscripteur 7 200 € (10 %), présente dès T0.
-const lesbians: EngineDeal = {
+const lesbats: EngineDeal = {
   id: "lesbats",
   targetAmountCents: 7_200_000,
   partPerSubscriberCents: 720_000,
@@ -93,9 +93,9 @@ function sum(flows: { amountCents: number; direction: number }[]): number {
 
 describe("part de souscripteur", () => {
   it("vaut 10 % de chaque échéance Lesbats (arrondi exact en centimes)", () => {
-    expect(subscriberShareCents(2_160_000, lesbians)).toBe(216_000);
-    expect(subscriberShareCents(265_700, lesbians)).toBe(26_570);
-    expect(subscriberShareCents(144_000, lesbians)).toBe(14_400);
+    expect(subscriberShareCents(2_160_000, lesbats)).toBe(216_000);
+    expect(subscriberShareCents(265_700, lesbats)).toBe(26_570);
+    expect(subscriberShareCents(144_000, lesbats)).toBe(14_400);
   });
 
   it("vaut 10 % de la levée et de la sortie BGI", () => {
