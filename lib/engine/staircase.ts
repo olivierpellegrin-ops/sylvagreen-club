@@ -18,9 +18,23 @@ import type { EngineFlow } from "./types";
 //   vivantes à ce jalon (une affaire dont tout l'échéancier est
 //   échue ou tronquée par un CLOSE ne pèse plus : son capital est
 //   revenu en trésorerie ou perdu) ;
-// - GAINS POTENTIELS : encaissements restant à percevoir au-delà de
-//   la fenêtre, sur les échéanciers transformés par les événements
-//   révélés.
+// - GAINS POTENTIELS NETS (brique S7f, retour d'Olivier) : flux
+//   futurs signés des affaires vivantes, MOINS le capital déjà
+//   versé. Les flux futurs d'une affaire rendent le capital (VR,
+//   sortie) en même temps que les gains : comptés bruts, ils
+//   comptaient le capital deux fois (une fois dans « positions »,
+//   une fois dans « potentiels ») et le total d'une colonne
+//   chutait quand l'affaire se terminait — « perte colossale »
+//   purement visuelle.
+//
+// Identité : trésorerie + capital engagé + gains nets = trésorerie +
+// flux futurs signés = RICHESSE PROJETÉE du joueur. Elle ne bouge
+// qu'à l'entrée sur une nouvelle affaire (son profit attendu
+// s'ajoute) ou à la révélation d'un aléa qui transforme un
+// échéancier ; elle vaut la trésorerie finale si tout se déroule
+// comme prévu. Les gains nets d'une colonne peuvent être négatifs
+// (affaire vivante qui ne remboursera pas sa mise) : le moteur
+// reste exact, c'est le rendu qui borne le segment à zéro.
 //
 // Convention moteur (spec §6.4) : le journal de trésorerie étant
 // réécrit depuis l'origine à chaque validation (lib/simulation.ts),
@@ -108,21 +122,29 @@ export function portfolioBars(input: PortfolioInput): PortfolioBar[] {
       // tronqué par un CLOSE révélé est morte : son capital est
       // revenu en trésorerie (VR, sortie) ou est perdu (défaut).
       const alive = position.flows.some((flow) => flow.month >= through);
+      let paidNeg = 0;
+      let futureSigned = 0;
       for (const flow of position.flows) {
         if (flow.month < through) {
           // Acomptes débités et loyers encaissés : trésorerie.
           cash += flow.direction * flow.amountCents;
-          if (flow.direction < 0 && alive) {
-            // Acompte versé dans une affaire encore vivante à ce
-            // jalon : capital engagé.
-            engaged += flow.amountCents;
+          if (flow.direction < 0) {
+            paidNeg += flow.amountCents;
           }
-        } else if (flow.direction > 0) {
-          // Encaissement à venir : gain potentiel.
-          potential += flow.amountCents;
+        } else {
+          // Flux à venir (loyers, VR, sortie, acomptes restants),
+          // signés : la base des gains nets.
+          futureSigned += flow.direction * flow.amountCents;
         }
-        // Acompte pas encore débité : encore en trésorerie, il ne
-        // pèse ni en engagé ni en potentiel.
+      }
+      if (alive) {
+        // Acomptes versés dans une affaire encore vivante : capital
+        // engagé. Les flux futurs rendent ce capital en même temps
+        // que les gains (S7f) : les gains potentiels sont donc
+        // comptés NETS du capital engagé, sinon il serait compté
+        // deux fois et le total chuterait à la fin de l'affaire.
+        engaged += paidNeg;
+        potential += futureSigned - paidNeg;
       }
     }
 

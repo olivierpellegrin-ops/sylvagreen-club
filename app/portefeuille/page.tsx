@@ -39,6 +39,13 @@ import StepBand from "@/components/player/StepBand";
 // calibré sur la largeur réelle de la carte (~442 px : la grille
 // deux colonnes du cadre 1000 px réduit un viewBox 720 à ~0,6,
 // rendant les étiquettes illisibles), 1 unité SVG ≈ 1 pixel rendu.
+// Brique S7f (retour d'Olivier : « pourquoi la dernière colonne est
+// plus petite ? ») : les gains potentiels sont NETS du capital
+// engagé — les flux futurs rendent le capital (VR, sortie) en même
+// temps que les gains, le compter brut le comptait deux fois et
+// faisait chuter le total à la fin des affaires ; le total d'une
+// colonne est maintenant la richesse projetée, stable de la prise
+// d'une affaire à sa résolution.
 
 const TYPE_LABELS: Record<string, { label: string; badgeClass: string }> = {
   CREDIT_BAIL: { label: "Crédit-bail", badgeClass: "b-cb" },
@@ -216,13 +223,28 @@ export default async function PortefeuillePage() {
             : total,
         0
       );
-      capitalEngage += position.investedCents - nonDebite;
+      const engage = position.investedCents - nonDebite;
+      capitalEngage += engage;
+      // Gains potentiels NETS du capital engagé (brique S7f) : les
+      // flux futurs d'une affaire rendent le capital (VR, sortie)
+      // en même temps que les gains — compter les flux bruts
+      // comptait le capital deux fois (dans « Valeur totale » via
+      // capitalEngage, et dans « Gains potentiels ») et gonflait
+      // la richesse affichée jusqu'à la fin de l'affaire.
+      let futureSigned = 0;
+      let vivante = false;
+      for (const flow of flows) {
+        if (flow.month >= nowMonth) {
+          vivante = true;
+          futureSigned += flow.direction * flow.amountCents;
+        }
+      }
+      if (vivante) {
+        gainsPotentiels += futureSigned - engage;
+      }
     }
     for (const flow of flows) {
       if (flow.month >= nowMonth) {
-        if (position.status === "ACTIVE" && flow.direction > 0) {
-          gainsPotentiels += flow.amountCents;
-        }
         continue;
       }
       if (flow.direction > 0) {
@@ -439,9 +461,15 @@ export default async function PortefeuillePage() {
   const barW = Math.min(54, colW * 0.62);
   const seriesMax = Math.max(
     INITIAL_CASH_CENTS,
-    ...points.map(
-      (point) =>
-        point.cashCents + point.engagedCents + point.potentialCents
+    // Total de chaque colonne (richesse projetée) et, par sécurité
+    // d'échelle, trésorerie + engagé : les gains nets d'une colonne
+    // peuvent être négatifs (affaire qui ne rembourse pas sa mise),
+    // le rendu borne le segment à zéro mais garde le total exact.
+    ...points.map((point) =>
+      Math.max(
+        point.cashCents + point.engagedCents + point.potentialCents,
+        point.cashCents + point.engagedCents
+      )
     )
   );
   const range = Math.max(1, seriesMax);
@@ -522,8 +550,16 @@ export default async function PortefeuillePage() {
           <div className="kpi">
             <div className="l">Gains potentiels</div>
             <div className="v">{euros(gainsPotentiels)}</div>
-            <div className={gainsPotentiels > 0 ? "d up" : "d neutral"}>
-              positions en cours valorisées
+            <div
+              className={
+                gainsPotentiels > 0
+                  ? "d up"
+                  : gainsPotentiels < 0
+                    ? "d down"
+                    : "d neutral"
+              }
+            >
+              nets du capital engagé
             </div>
           </div>
           <div className="kpi">
@@ -725,9 +761,12 @@ export default async function PortefeuillePage() {
           </div>
           <div className="courbe-note">
             Une colonne par étape, segments empilés (bas → haut) :
-            trésorerie, capital engagé, gains potentiels restant à
-            percevoir ; total en kilo-euros au sommet, échelle en
-            kilo-euros. Ellipse orange pointillée = étape de
+            trésorerie, capital engagé, gains potentiels NETS du
+            capital engagé (les flux futurs rendent le capital — VR,
+            sortie — en même temps que les gains). Le total = richesse
+            projetée : il ne bouge qu&apos;à la prise d&apos;une
+            nouvelle affaire (son profit attendu) ou à la révélation
+            d&apos;un aléa. Ellipse orange pointillée = étape de
             souscription. Étapes estompées = projections (aléas non
             révélés possibles).
           </div>

@@ -282,12 +282,14 @@ export async function gainsEncaissesCents(membershipId: string): Promise<number>
   return aggregate._sum.amountCents ?? 0;
 }
 
-// Gains potentiels d'un joueur : valorisation de ses positions
-// actives — encaissements non encore versés (futurs), calculée sur
-// les échéanciers transformés par les événements révélés. Les
-// souscriptions à venir (acomptes de la fenêtre courante, pas encore
-// débitées de la trésorerie) sont des décaissements de trésorerie,
-// pas des gains : elles n'entrent pas dans cette valorisation.
+// Gains potentiels d'un joueur : flux futurs signés de ses positions
+// actives vivantes, NETS du capital engagé (brique S7f) — les flux
+// futurs d'une affaire rendent le capital (VR, sortie) en même temps
+// que les gains, le compter brut le comptait deux fois (une fois via
+// le capital engagé de la valeur totale, une fois ici). Une position
+// active dont l'échéancier est échu ne rapporte plus rien. Les
+// acomptes à venir restent des décaissements pris en compte dans les
+// flux signés.
 export async function gainsPotentielsCents(
   membershipId: string,
   currentStep: number | null,
@@ -315,10 +317,21 @@ export async function gainsPotentielsCents(
       stepDurationMonths,
       position.takenAtStep
     );
+    let futureSigned = 0;
+    let nonDebite = 0;
+    let vivante = false;
     for (const flow of flows) {
-      if (flow.month >= nowMonth && flow.direction > 0) {
-        total += flow.amountCents;
+      if (flow.month >= nowMonth) {
+        vivante = true;
+        futureSigned += flow.direction * flow.amountCents;
+        if (flow.direction < 0) {
+          nonDebite += flow.amountCents;
+        }
       }
+    }
+    if (vivante) {
+      const engage = position.investedCents - nonDebite;
+      total += futureSigned - engage;
     }
   }
   return total;
