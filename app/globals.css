@@ -1360,3 +1360,285 @@ h1 {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   S9a - Backoffice animateur : vue « Session » (BO-8) — bandeau d'état,
+   matrice de confirmations, barre de signaux du club, écran projetable.
+   --------------------------------------------------------------------------- */
+
+/* Bandeau d'état de séance : jalon, date simulée, pas de temps,
+   confirmations, chrono. */
+
+.anim-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: stretch;
+  margin: 10px 0 14px;
+}
+
+.anim-state .stat {
+  background: #ffffff;
+  border: 1px solid var(--sg-line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-width: 130px;
+}
+
+.anim-state .stat .l {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--sg-gray);
+}
+
+.anim-state .stat .v {
+  font-size: 14px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.anim-state .stat .d {
+  font-size: 10.5px;
+  color: var(--sg-orange);
+  margin-top: 2px;
+}
+
+.anim-state .stat-chrono {
+  display: flex;
+  align-items: center;
+}
+
+/* Rangée d'actions de la barrière : valider + forcer. */
+
+.anim-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.anim-actions form {
+  margin: 0;
+}
+
+/* Matrice de confirmations : pastille de statut par joueur. */
+
+.sig-chip {
+  display: inline-block;
+  border-radius: 99px;
+  padding: 1px 9px;
+  font-size: 10.5px;
+  font-weight: 700;
+  border: 1px solid var(--sg-line);
+  background: #ffffff;
+  color: var(--sg-gray);
+}
+
+.sig-chip.sig-ok {
+  background: var(--sg-green-light);
+  border-color: var(--sg-green);
+  color: var(--sg-green-dark);
+}
+
+.sig-chip.sig-edit {
+  background: #fef7ec;
+  border-color: var(--sg-orange);
+  color: #8a4a12;
+}
+
+.sig-chip.sig-absent {
+  background: #fef2f2;
+  border-color: var(--sg-red);
+  color: var(--sg-red);
+}
+
+/* Barre de signaux : une tuile par joueur, couleur du statut. */
+
+.sig-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+}
+
+.sig {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  border-radius: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--sg-line);
+  background: #ffffff;
+}
+
+.sig .sig-name {
+  font-weight: 700;
+  font-size: 12.5px;
+}
+
+.sig .sig-status {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.sig .sig-detail {
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+.sig.sig-ok {
+  background: var(--sg-green-light);
+  border-color: var(--sg-green);
+  color: var(--sg-green-dark);
+}
+
+.sig.sig-edit {
+  background: #fef7ec;
+  border-color: var(--sg-orange);
+  color: #8a4a12;
+}
+
+.sig.sig-off {
+  background: var(--sg-panel);
+  color: var(--sg-gray);
+}
+
+.sig.sig-absent {
+  background: #fef2f2;
+  border-color: var(--sg-red);
+  color: var(--sg-red);
+}
+
+/* Écran projetable (BO-8) : page plein écran sur fond vert foncé,
+   tuiles géantes, rafraîchissement automatique. */
+
+.projection-page {
+  min-height: 100vh;
+  background: linear-gradient(150deg, #0a3d26, var(--sg-nav));
+  color: #ffffff;
+  padding: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.projection-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.projection-head h1 {
+  color: #ffffff;
+  font-size: 1.7rem;
+  margin: 0.15rem 0 0.2rem;
+}
+
+.proj-kicker {
+  color: var(--sg-mint);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.8rem;
+}
+
+.proj-sub {
+  color: rgba(255, 255, 255, 0.75);
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.proj-count {
+  text-align: right;
+}
+
+.proj-count .big {
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.proj-count .sub {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.proj-bar {
+  width: 220px;
+  height: 10px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.proj-bar i {
+  display: block;
+  height: 100%;
+  background: var(--sg-mint);
+  transition: width 0.4s ease;
+}
+
+/* Tuiles géantes de la projection. */
+
+.sig-grid.sig-big {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.sig-big .sig {
+  padding: 16px 14px;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+}
+
+.sig-big .sig .sig-name {
+  font-size: 20px;
+}
+
+.sig-big .sig .sig-status {
+  font-size: 15px;
+}
+
+.sig-big .sig .sig-detail {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.sig-big .sig.sig-ok {
+  background: var(--sg-green);
+  border-color: var(--sg-mint);
+}
+
+.sig-big .sig.sig-edit {
+  background: var(--sg-orange);
+  border-color: #ffd9a8;
+}
+
+.sig-big .sig.sig-off {
+  background: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.sig-big .sig.sig-absent {
+  background: var(--sg-red);
+  border-color: #ffb4ae;
+}
+
+.projection-foot {
+  margin-top: auto;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 14px;
+}
+
+.projection-foot .proj-refresh {
+  display: block;
+  font-size: 11px;
+  opacity: 0.75;
+  margin-top: 4px;
+}
