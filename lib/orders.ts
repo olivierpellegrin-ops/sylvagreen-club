@@ -89,9 +89,20 @@ export async function provisionalAvailableCents(
   );
 }
 
-// Déverrouille le statut de saisie du joueur sur un jalon (spec
-// §3.2 bis : toute édition déverrouille le statut ; l'horodatage de
-// la reconfirmation remplacera le précédent).
+// Sémantique du jeton de saisie (règle de jeu fixée avec Olivier,
+// 30/11) : « Valider mes positions » remet le jeton à l'animateur
+// (« je suis prêt, tu peux attendre les autres ») — la saisie du
+// joueur est VERROUILLÉE. Tant que le statut est CONFIRMED (ou PASSED
+// après un « Je passe »), aucune prise ni aucun retrait de position
+// n'est possible : le joueur doit d'abord reprendre son jeton via
+// « Éditer mes positions » (ou « Reprendre mes positions »), ce qui le
+// remet en saisie (PENDING) ; il devra re-valider pour rendre à
+// nouveau le jeton. La barrière du club n'attend donc que des joueurs
+// qui se sont déclarés prêts sur leur dernier panier.
+
+// Reprend le jeton de saisie du joueur sur un jalon : repasse le
+// statut en PENDING (l'horodatage de la dernière confirmation est
+// conservé comme historique — la reconfirmation le remplacera).
 async function unlockPlayerStep(
   membershipId: string,
   step: number
@@ -99,14 +110,24 @@ async function unlockPlayerStep(
   await prisma.playerStep.upsert({
     where: { membershipId_step: { membershipId, step } },
     create: { membershipId, step, status: "PENDING" },
-    update: { status: "PENDING", confirmedAt: null },
+    update: { status: "PENDING" },
   });
 }
 
+// Statut de saisie du joueur sur le jalon courant : PENDING/null =
+// saisie ouverte ; CONFIRMED/PASSED = jeton remis à l'animateur,
+// saisie verrouillée.
+export type SaisieStatus = "PENDING" | "CONFIRMED" | "PASSED" | null;
+
+export function saisieOuverte(status: SaisieStatus): boolean {
+  return status === null || status === "PENDING";
+}
+
 // Confirme les positions du joueur sur le jalon courant (bouton
-// « Valider mes positions » de la barrière niveau 1). Les positions
-// du panier reçoivent l'horodatage de reconfirmation quand le joueur
-// avait déjà confirmé puis édité.
+// « Valider mes positions » de la barrière niveau 1) : remet le jeton
+// à l'animateur. Les positions du panier reçoivent l'horodatage de
+// reconfirmation quand le joueur confirme après avoir repris son
+// jeton (il avait déjà validé une fois sur ce jalon).
 export async function confirmPlayerStep(
   membershipId: string
 ): Promise<boolean> {
@@ -128,7 +149,7 @@ export async function confirmPlayerStep(
     create: { membershipId, step: currentStep, status: "CONFIRMED", confirmedAt: now },
     update: { status: "CONFIRMED", confirmedAt: now },
   });
-  if (existing?.status === "CONFIRMED") {
+  if (existing !== null && existing.confirmedAt !== null) {
     await prisma.position.updateMany({
       where: { membershipId, takenAtStep: currentStep },
       data: { reconfirmedAt: now },
@@ -139,7 +160,7 @@ export async function confirmPlayerStep(
 
 // Déclare « Je passe cette étape » (action secondaire du bouton
 // unique, spec §3.3) : le joueur n'investit pas au jalon courant, la
-// barrière du club l'attend comme une confirmation.
+// barrière du club l'attend comme une confirmation (jeton remis).
 export async function passPlayerStep(membershipId: string): Promise<boolean> {
   const membership = await prisma.membership.findUnique({
     where: { id: membershipId },
@@ -153,14 +174,16 @@ export async function passPlayerStep(membershipId: string): Promise<boolean> {
   await prisma.playerStep.upsert({
     where: { membershipId_step: { membershipId, step: currentStep } },
     create: { membershipId, step: currentStep, status: "PASSED" },
-    update: { status: "PASSED", confirmedAt: null },
+    update: { status: "PASSED" },
   });
   return true;
 }
 
-// Déverrouille le statut du joueur sur le jalon courant : bouton
+// Reprend le jeton de saisie sur le jalon courant : bouton
 // « Éditer mes positions » (une fois confirmé) ou « Reprendre mes
-// positions » (après un « Je passe »).
+// positions » (après un « Je passe »). Le joueur redevient « en
+// saisie » : la barrière l'attend de nouveau jusqu'à sa prochaine
+// validation.
 export async function unlockCurrentStep(membershipId: string): Promise<boolean> {
   const membership = await prisma.membership.findUnique({
     where: { id: membershipId },
@@ -202,6 +225,20 @@ export async function takePosition(
     return {
       ok: false,
       reason: "Aucune étape ouverte : la saisie est fermée.",
+    };
+  }
+
+  // Jeton de saisie : positions validées ou étape passée = saisie
+  // verrouillée, le joueur doit reprendre son jeton via
+  // « Éditer mes positions » avant de saisir un nouvel ordre.
+  const playerStep = await prisma.playerStep.findUnique({
+    where: { membershipId_step: { membershipId, step: currentStep } },
+  });
+  if (playerStep !== null && !saisieOuverte(playerStep.status)) {
+    return {
+      ok: false,
+      reason:
+        "Vos positions sont validées pour cette étape : utilisez « Éditer mes positions » avant de saisir un nouvel ordre.",
     };
   }
 
@@ -293,9 +330,6 @@ export async function takePosition(
     });
   }
 
-  // L'ordre déverrouille le statut de saisie du joueur (edition =
-  // retour à « en cours », spec §3.2 bis).
-  await unlockPlayerStep(membershipId, currentStep);
   return { ok: true };
 }
 
@@ -314,6 +348,16 @@ export async function removePosition(
 
   const currentStep = openStepOf(membership.session.sessionSteps);
   if (currentStep === null) return false;
+
+  // Jeton de saisie : le retrait n'est possible qu'en saisie ouverte.
+  // Positions validées ou étape passée = jeton rendu à l'animateur,
+  // le joueur doit le reprendre via « Éditer mes positions ».
+  const playerStep = await prisma.playerStep.findUnique({
+    where: { membershipId_step: { membershipId, step: currentStep } },
+  });
+  if (playerStep !== null && !saisieOuverte(playerStep.status)) {
+    return false;
+  }
 
   const position = await prisma.position.findUnique({
     where: { dealId_membershipId: { dealId, membershipId } },
@@ -340,6 +384,5 @@ export async function removePosition(
     });
   }
 
-  await unlockPlayerStep(membershipId, currentStep);
   return true;
 }

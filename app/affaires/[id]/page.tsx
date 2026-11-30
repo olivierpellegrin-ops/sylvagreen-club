@@ -80,11 +80,20 @@ export default async function DealPage({
   const myPosition =
     deal.positions.find((position) => position.membershipId === membership.id) ??
     null;
+
+  // Jeton de saisie (S6d) : PENDING/null = saisie ouverte ;
+  // CONFIRMED/PASSED = jeton remis à l'animateur, saisie
+  // verrouillée jusqu'à « Éditer mes positions » / « Reprendre mes
+  // positions » dans le bandeau.
+  const playerLocked =
+    playerStep !== null && playerStep.status !== "PENDING";
+
   const editable =
     myPosition !== null &&
     currentStep !== null &&
     myPosition.takenAtStep === currentStep &&
-    stepOpen;
+    stepOpen &&
+    !playerLocked;
 
   // Ruban de temps : échéancier transformé par les événements révélés.
   const engineEntries = deal.scheduleEntries.map(toEngineEntry);
@@ -136,6 +145,7 @@ export default async function DealPage({
     projection.summary.subscriptionCents > 0 &&
     deal.appearAtStep <= (currentStep ?? 0) &&
     stepOpen &&
+    !playerLocked &&
     myPosition === null;
 
   const subscribers = deal.positions.length;
@@ -203,6 +213,14 @@ export default async function DealPage({
             </Link>
           ) : myPosition !== null ? (
             <span className="deal-taken">✓ Position prise</span>
+          ) : stepOpen && playerLocked ? (
+            <span className="deal-taken">
+              Saisie verrouillée :{" "}
+              {playerStep?.status === "PASSED"
+                ? "« Reprendre mes positions »"
+                : "« Éditer mes positions »"}{" "}
+              dans le bandeau pour investir
+            </span>
           ) : null}
         </div>
       </div>
@@ -364,6 +382,16 @@ export default async function DealPage({
                 Retirer ma position du panier
               </button>
             </form>
+          ) : myPosition.takenAtStep === currentStep &&
+            stepOpen &&
+            playerLocked ? (
+            <p className="muted small" style={{ marginBottom: 0 }}>
+              Positions validées pour cette étape :{" "}
+              {playerStep?.status === "PASSED"
+                ? "« Reprendre mes positions »"
+                : "« Éditer mes positions »"}{" "}
+              dans le bandeau pour retirer ou modifier cette position.
+            </p>
           ) : (
             <p className="muted small" style={{ marginBottom: 0 }}>
               Position engagée : elle est versée au calcul global quand

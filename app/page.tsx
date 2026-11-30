@@ -37,8 +37,22 @@ export default async function CataloguePage() {
 
   const playerStep = await playerStepOf(membership.id, currentStep);
 
+  // Jeton de saisie (S6d) : PENDING/null = saisie ouverte ;
+  // CONFIRMED/PASSED = jeton remis à l'animateur, panier figé
+  // jusqu'à « Éditer mes positions » / « Reprendre mes positions ».
+  const saisieOuverte =
+    stepOpen &&
+    (playerStep === null || playerStep.status === "PENDING");
+  const lockedNote = !stepOpen
+    ? "Étape en calcul : la saisie est fermée."
+    : playerStep?.status === "CONFIRMED"
+      ? "Positions validées : « Éditer mes positions » dans le bandeau pour les reprendre."
+      : playerStep?.status === "PASSED"
+        ? "« Reprendre mes positions » dans le bandeau pour investir."
+        : null;
+
   // Panier : positions prises au jalon courant, éditables tant que
-  // le jalon est ouvert.
+  // le jalon est ouvert ET que le joueur détient son jeton de saisie.
   const panier =
     currentStep === null
       ? []
@@ -137,7 +151,8 @@ export default async function CataloguePage() {
           typeLabel: TYPE_LABELS[position.deal.type] ?? position.deal.type,
           investedCents: position.investedCents,
         }))}
-        editable={stepOpen}
+        editable={saisieOuverte}
+        lockedNote={lockedNote}
       />
       {deals.length === 0 ? (
         <div className="card">

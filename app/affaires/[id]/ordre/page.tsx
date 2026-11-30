@@ -52,15 +52,22 @@ export default async function OrderPage({
     include: { scheduleEntries: true, events: true, positions: true },
   });
 
+  // Jeton de saisie (S6d) : positions validées ou étape passée =
+  // saisie verrouillée, la passation d'ordre est fermée jusqu'à ce
+  // que le joueur reprenne son jeton (« Éditer mes positions »).
+  const playerStep = await playerStepOf(membership.id, currentStep);
+  const locked = playerStep !== null && playerStep.status !== "PENDING";
+
   // Garde-fous : toute condition bloquante ramène à la fiche affaire,
   // qui affiche l'état réel (close, programmée, déjà positionné,
-  // fenêtre de souscription fermée, saisie figée).
+  // fenêtre de souscription fermée, saisie verrouillée).
   if (
     !deal ||
     deal.sessionId !== membership.sessionId ||
     deal.status !== "OPEN" ||
     currentStep === null ||
     !stepOpen ||
+    locked ||
     deal.appearAtStep > currentStep ||
     deal.positions.some((position) => position.membershipId === membership.id)
   ) {
@@ -91,7 +98,6 @@ export default async function OrderPage({
   const remainingAfterOrder = available - summary.subscriptionCents;
   const insufficient = remainingAfterOrder < 0;
 
-  const playerStep = await playerStepOf(membership.id, currentStep);
   const panierCount = await prisma.position.count({
     where: { membershipId: membership.id, takenAtStep: currentStep },
   });
@@ -240,9 +246,11 @@ export default async function OrderPage({
 
       <p className="ordre-note">
         ✉️ L&apos;email de confirmation d&apos;ordre arrive avec la brique T1
-        (emails transactionnels). Vous restez libre de retirer cette position
-        et de reconfirmer jusqu&apos;à ce que l&apos;animateur valide
-        l&apos;étape du club — vos positions sont alors gelées pour le calcul
+        (emails transactionnels). Vous restez libre de retirer cette
+        position tant que vous ne validez pas vos positions ; une fois
+        validées, reprenez votre jeton avec « Éditer mes positions »
+        dans le bandeau. À la validation de l&apos;étape par
+        l&apos;animateur, vos positions sont gelées pour le calcul
         global.
       </p>
     </PlayerShell>
