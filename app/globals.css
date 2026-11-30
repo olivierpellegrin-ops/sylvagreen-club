@@ -1232,3 +1232,131 @@ h1 {
   color: var(--sg-green);
   border: 1px dashed var(--sg-green);
 }
+
+/* ---------------------------------------------------------------------------
+   S8 - Guide du jeu (FO-6), Mes documents (journal mensuel,
+   confirmations d'ordre, fiches affaires) et Paramètres (FO-7).
+   --------------------------------------------------------------------------- */
+
+/* Guide pédagogique : sections, listes à puces, leçons de stratégie. */
+
+.guide-sec {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--sg-green-dark);
+  margin: 18px 0 8px;
+}
+
+.guide-list {
+  margin: 0 0 4px;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.guide-list li {
+  margin-bottom: 6px;
+}
+
+.lecon-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 4px 0 6px;
+}
+
+.lecon {
+  background: var(--sg-green-light);
+  border-left: 4px solid var(--sg-green);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.lecon b {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--sg-green-dark);
+}
+
+/* Mes documents : boutons PDF à venir (brique T1). */
+
+.doc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Paramètres (FO-7) : lignes de préférences avec bouton bascule,
+   modes de l'application, critères du mode réel. */
+
+.pref-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--sg-line);
+  font-size: 13px;
+}
+
+.pref-row:last-of-type {
+  border-bottom: none;
+}
+
+.pref-row form {
+  margin: 0;
+}
+
+.tg {
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 99px;
+  border: 1px solid var(--sg-line);
+  background: #ffffff;
+  color: var(--sg-gray);
+  padding: 3px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tg.on {
+  background: var(--sg-green-light);
+  border-color: var(--sg-green);
+  color: var(--sg-green);
+}
+
+.tg:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.mode-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  margin-bottom: 6px;
+}
+
+.mode-row.on {
+  background: var(--sg-green-light);
+  color: var(--sg-green-dark);
+  font-weight: 700;
+}
+
+.mode-row.locked {
+  background: var(--sg-panel);
+  color: var(--sg-gray);
+}
+
+@media (max-width: 960px) {
+  .lecon-grid {
+    grid-template-columns: 1fr;
+  }
+}

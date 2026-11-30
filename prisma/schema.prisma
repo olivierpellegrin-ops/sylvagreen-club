@@ -150,6 +150,11 @@ model User {
   // Le champ est prêt pour le mode réel (authentification renforcée).
   passwordHash String?
   consentAt    DateTime?
+  // Préférences d'utilisation (maquette FO-7, brique S8) :
+  // confirmations d'ordre par email, reportings d'étape, rappels à
+  // l'écran à l'ouverture d'une pause. Les envois email arrivent
+  // avec la brique T1 ; null = préférences par défaut (tout activé).
+  preferences Json?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
   memberships  Membership[]
