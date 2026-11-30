@@ -14,8 +14,8 @@ SylvaGreen Capital). Ce dépôt démarre par le mode simulation.
 |---|---|---|
 | S1 | Socle technique : Next.js + Prisma + CI | en place |
 | S2 | Authentification (code session 6 chiffres, inscription, rôles joueur / animateur) | en place |
-| S3 | Modèles du jeu (affaires, positions, échéanciers) | à venir |
-| S4+ | Moteur de simulation, catalogue, portefeuille, back office animateur | à venir |
+| S3 | Modèles du jeu : affaires, échéanciers, événements, positions, jalons, trésorerie | en place |
+| S4+ | Moteur de simulation (échéanciers, transformations, résolution par pas), catalogue, portefeuille, back office animateur | à venir |
 
 La spécification détaillée et les maquettes sont conservées hors dépôt.
 
@@ -27,6 +27,30 @@ La spécification détaillée et les maquettes sont conservées hors dépôt.
 - Zod pour la validation des données
 - Mailpit comme bac à sable emails en développement
 - CI GitHub Actions : typecheck + build à chaque push et pull request
+
+## Modèle de données du jeu (S3)
+
+- `Deal` : affaire du catalogue (type crédit-bail / capital / prêt
+  participatif, note /20, coup de cœur, profil de risque A/B/C, part de
+  souscription : 10 % d'acompte en crédit-bail ou 50 000,00 € en capital,
+  calendrier d'apparition par jalon).
+- `ScheduleEntry` : échéancier contractuel (acomptes 30/20/20/20/10 %,
+  loyers d'avancement, 60 loyers pleins, VR ≈ 1 %, sorties, dividendes),
+  daté en mois simulés.
+- `GameEvent` : événement scénarisé ancré sur l'échéancier, toujours
+  exprimé comme une transformation (décaler, suspendre, réduire,
+  augmenter, clôturer), jamais un chiffre brut.
+- `Position` : prise de position d'un joueur (une par joueur et par
+  affaire, ticket déterminé par l'affaire).
+- `PlayerStep` / `SessionStep` : barrière à deux niveaux (confirmations
+  des joueurs, validation animateur qui lance le calcul de l'étape).
+- `CashTransaction` : journal de trésorerie daté (souscriptions, flux,
+  événements) pour la courbe de valeur et les historiques.
+- `ClubSession.stepDurationMonths` : pas de simulation paramétrable
+  (≈ 12 à 24 mois entre jalons).
+
+Le moteur (application des échéanciers, transformations, résolution par
+pas jusqu'à 10 ans) est la brique suivante.
 
 ## Prérequis
 
@@ -61,13 +85,27 @@ sur http://localhost:8026.
 `npm run db:seed` crée, sans rien dupliquer :
 
 - une session de club « Club Démo SylvaGreen » avec le code
-  d'invitation **123456** ;
+  d'invitation **123456**, et ses jalons T0 à T4 ;
 - un compte animateur de démonstration :
-  `animateur.demo@sylvagreen.club` (rôle animateur).
+  `animateur.demo@sylvagreen.club` (rôle animateur) ;
+- trois affaires de démonstration :
+  - **Scierie Lesbats - écorceur** (crédit-bail, coup de cœur, note 18/20) :
+    acompte de 72 000,00 €, part de 7 200,00 € par souscripteur
+    (engagé : le double), échéancier complet acomptes / avancement /
+    60 loyers / VR, un événement retard de livraison ;
+  - **Granulats BGI - relance** (prise de capital, note 16/20) : levée de
+    500 000,00 € en 10 parts de 50 000,00 €, sortie à 7 ans au TRI 17 % ;
+  - **Séchoir DUPUY** (crédit-bail, note 15/20) : programmée à T1
+    (calendrier d'apparition).
+
+Les chiffres de ces affaires sont illustratifs, choisis pour être lisibles ;
+le calibrage exact du modèle Lesbats et les tests d'équivalence arrivent
+avec le moteur.
 
 La première connexion avec votre propre email et le code 123456 déroule
 l'inscription joueur (prénom, nom, téléphone facultatif, consentement) et
-crédite l'enveloppe de départ de 200 000,00 €.
+crédite l'enveloppe de départ de 200 000,00 € ; le catalogue apparaît
+alors sur l'accueil.
 
 ## Ports locaux dédiés
 
