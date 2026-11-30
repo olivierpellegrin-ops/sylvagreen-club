@@ -2481,3 +2481,364 @@ h1 {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==================================================================
+   S9e — Classement projetable (BO-12) + calendrier des affaires 10 ans
+   (BO-13). Styles repris de la maquette : barres horizontales du
+   classement (ligne « me » dorée), bandeau d'étape vert du plan de
+   travail, plan 10 ans avec jalons, zone de résolution hachurée et
+   barres d'affaires déplaçables, écran projetable plein écran.
+   ================================================================== */
+
+.card.bars {
+  max-width: 840px;
+  margin: 0 auto;
+}
+
+.bars .b {
+  display: grid;
+  grid-template-columns: 170px 1fr 110px;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 9px;
+}
+
+.bars .b .nm {
+  font-size: 12.5px;
+}
+
+.bars .b .bar {
+  background: #eef2f6;
+  height: 22px;
+  border-radius: 5px;
+  position: relative;
+}
+
+.bars .b .bar i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #2fa06b, var(--sg-green));
+}
+
+.bars .b .val {
+  text-align: right;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.bars .b.me .bar i {
+  background: linear-gradient(90deg, #b8860b, #8a6508);
+}
+
+.bars .b.me .nm {
+  font-weight: 800;
+}
+
+/* Bandeau d'étape du calendrier (variante verte de travail BO-13). */
+
+.etape {
+  background: #111827;
+  color: #e2e8f0;
+  border-radius: 12px;
+  padding: 10px 16px;
+  display: flex;
+  gap: 26px;
+  align-items: center;
+  margin-bottom: 16px;
+  font-size: 12.5px;
+  flex-wrap: wrap;
+}
+
+.etape b {
+  color: var(--sg-mint);
+}
+
+.etape.vert {
+  background: var(--sg-green-dark);
+}
+
+.etape-legende {
+  display: flex;
+  gap: 12px;
+  margin-left: auto;
+  font-size: 11px;
+  align-items: center;
+}
+
+/* Plan de travail 10 ans (BO-13). */
+
+.board-card {
+  padding: 12px 14px 8px;
+}
+
+.board {
+  position: relative;
+  background: #fff;
+  border: 1px solid var(--sg-line);
+  border-radius: 10px;
+  padding: 34px 10px 8px;
+  overflow: hidden;
+}
+
+.board .years {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--sg-gray);
+}
+
+.gline {
+  position: absolute;
+  top: 30px;
+  bottom: 0;
+  border-left: 1.5px dashed #94a3b8;
+  z-index: 1;
+}
+
+.gline b {
+  position: absolute;
+  top: -21px;
+  left: 4px;
+  font-size: 10px;
+  color: #475569;
+  white-space: nowrap;
+  background: #fff;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.gline.gold {
+  border-color: var(--sg-gold);
+}
+
+.zone-reso {
+  position: absolute;
+  top: 30px;
+  bottom: 0;
+  right: 0;
+  background: repeating-linear-gradient(
+    45deg,
+    #f8fafc,
+    #f8fafc 8px,
+    #f1f5f9 8px,
+    #f1f5f9 16px
+  );
+  border-left: 2px solid var(--sg-gold);
+  z-index: 0;
+}
+
+.zone-reso::after {
+  content: attr(data-l);
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  font-size: 10px;
+  color: var(--sg-gold);
+  font-weight: 700;
+}
+
+.lanes {
+  position: relative;
+  z-index: 2;
+}
+
+.lane {
+  height: 28px;
+  border-bottom: 1px dashed #eef2f6;
+  position: relative;
+}
+
+.bar-el {
+  position: absolute;
+  top: 4px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--sg-green);
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.bar-el.movable {
+  cursor: grab;
+  user-select: none;
+}
+
+.bar-el.movable:hover {
+  filter: brightness(1.08);
+}
+
+.bar-el.dragging {
+  cursor: grabbing;
+  opacity: 0.9;
+}
+
+.bar-el.locked {
+  cursor: default;
+}
+
+.bar-el .lab {
+  font-size: 9.5px;
+  color: #fff;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 8px;
+  z-index: 2;
+}
+
+.bar-el .seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+}
+
+.seg-o {
+  background: var(--sg-orange);
+}
+
+.seg-r {
+  background: #dc2626;
+}
+
+.seg-g {
+  background: var(--sg-mint);
+}
+
+.bar-el.cc {
+  outline: 2px solid var(--sg-gold);
+  outline-offset: 1px;
+}
+
+.leg {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+
+.leg-g {
+  background: var(--sg-green);
+}
+
+.leg-o {
+  background: var(--sg-orange);
+}
+
+.leg-r {
+  background: #dc2626;
+}
+
+.leg-v {
+  background: var(--sg-mint);
+}
+
+.board-note {
+  font-size: 10.5px;
+  color: var(--sg-gray);
+  margin-top: 8px;
+}
+
+.board-error {
+  font-size: 11px;
+  color: #dc2626;
+  font-weight: 600;
+  margin: 6px 0 0;
+}
+
+.desc-card {
+  border-color: var(--sg-green);
+}
+
+.desc-body {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #334155;
+  margin-top: 8px;
+}
+
+.desc-body p {
+  margin: 0 0 6px;
+}
+
+/* Écran projetable du classement (BO-12 plein écran). */
+
+.proj-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pb {
+  display: grid;
+  grid-template-columns: 300px 1fr 190px;
+  align-items: center;
+  gap: 16px;
+}
+
+.pb .pb-nm {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.pb .pb-track {
+  background: rgba(255, 255, 255, 0.18);
+  height: 34px;
+  border-radius: 8px;
+  position: relative;
+  overflow: hidden;
+}
+
+.pb .pb-track i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #2fa06b, var(--sg-mint));
+}
+
+.pb .pb-val {
+  text-align: right;
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.pb.me .pb-track i {
+  background: linear-gradient(90deg, #b8860b, #e9d8a6);
+}
+
+.pb.me .pb-nm {
+  font-weight: 800;
+}
+
+@media (max-width: 960px) {
+  .bars .b {
+    grid-template-columns: 90px 1fr 84px;
+  }
+  .pb {
+    grid-template-columns: 120px 1fr 100px;
+  }
+  .pb .pb-nm {
+    font-size: 13px;
+  }
+  .pb .pb-val {
+    font-size: 13px;
+  }
+  .etape {
+    gap: 10px;
+  }
+}
