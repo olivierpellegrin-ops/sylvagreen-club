@@ -17,7 +17,8 @@ SylvaGreen Capital). Ce dépôt démarre par le mode simulation.
 | S3 | Modèles du jeu : affaires, échéanciers, événements, positions, jalons, trésorerie | en place |
 | S4 | Socle UI joueur : charte maquette, navigation 5 onglets, bandeau d'étapes, KPIs, cartes affaires | en place |
 | S5 | Moteur de simulation : échéanciers par souscripteur, transformations d'événements, résolution par pas rejouable, barrière animateur, chrono | en place |
-| S6+ | Passation d'ordre, portefeuille & gains, guide/documents, back office animateur complet | à venir |
+| S6 | Passation d'ordre : fiche affaire (FO-2), écran d'ordre (FO-3), panier de l'étape, bouton unique « Valider / Éditer / Je passe », barrière de confirmations | en place |
+| S7+ | Portefeuille & gains, guide/documents, back office animateur complet | à venir |
 
 La spécification détaillée et les maquettes sont conservées hors dépôt.
 

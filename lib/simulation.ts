@@ -28,7 +28,11 @@ export const HORIZON_MONTHS = 120;
 // Enveloppe de départ créditée à l'entrée dans une session (200 000,00 €).
 export const INITIAL_CASH_CENTS = 20_000_000;
 
-function toEngineDeal(
+// Convertisseurs base -> moteur, partagés avec la passation d'ordre
+// (brique S6 : récapitulatif FO-3 et ruban FO-2 calculés par le même
+// moteur que le journal de trésorerie, spec §6.4).
+
+export function toEngineDeal(
   deal: Pick<Deal, "id" | "targetAmountCents" | "partPerSubscriberCents" | "appearAtStep">
 ): EngineDeal {
   return {
@@ -39,7 +43,7 @@ function toEngineDeal(
   };
 }
 
-function toEngineEntry(entry: ScheduleEntry): EngineEntry {
+export function toEngineEntry(entry: ScheduleEntry): EngineEntry {
   return {
     monthIndex: entry.monthIndex,
     phase: entry.phase as EnginePhase,
@@ -48,7 +52,7 @@ function toEngineEntry(entry: ScheduleEntry): EngineEntry {
   };
 }
 
-function toEngineEvent(event: GameEvent): EngineEvent {
+export function toEngineEvent(event: GameEvent): EngineEvent {
   return {
     anchorMonth: event.anchorMonth,
     transformation: event.transformation as EngineEvent["transformation"],
@@ -206,8 +210,11 @@ export async function gainsEncaissesCents(membershipId: string): Promise<number>
 }
 
 // Gains potentiels d'un joueur : valorisation de ses positions
-// actives — somme des flux nets non encore versés (futurs), calculée
-// sur les échéanciers transformés par les événements révélés.
+// actives — encaissements non encore versés (futurs), calculée sur
+// les échéanciers transformés par les événements révélés. Les
+// souscriptions à venir (acomptes de la fenêtre courante, pas encore
+// débitées de la trésorerie) sont des décaissements de trésorerie,
+// pas des gains : elles n'entrent pas dans cette valorisation.
 export async function gainsPotentielsCents(
   membershipId: string,
   currentStep: number | null,
@@ -236,8 +243,8 @@ export async function gainsPotentielsCents(
       position.takenAtStep
     );
     for (const flow of flows) {
-      if (flow.month >= nowMonth) {
-        total += flow.direction * flow.amountCents;
+      if (flow.month >= nowMonth && flow.direction > 0) {
+        total += flow.amountCents;
       }
     }
   }

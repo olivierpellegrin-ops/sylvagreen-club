@@ -42,3 +42,19 @@ export function currentStepOf(membership: {
     .sort((a, b) => a.step - b.step);
   return open.length > 0 ? open[0].step : null;
 }
+
+// Statut de saisie du joueur sur le jalon courant (barrière niveau 1,
+// brique S6). Null si la partie est terminée.
+export async function playerStepOf(
+  membershipId: string,
+  currentStep: number | null
+) {
+  if (currentStep === null) {
+    return null;
+  }
+  return prisma.playerStep.findUnique({
+    where: {
+      membershipId_step: { membershipId, step: currentStep },
+    },
+  });
+}
