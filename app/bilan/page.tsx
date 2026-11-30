@@ -57,7 +57,7 @@ export default async function BilanPage() {
   // positions sont soldées, tous les flux sont versés).
   const membres = await prisma.membership.findMany({
     where: { sessionId: membership.sessionId },
-    include: { user: { select: { name: true } } },
+    include: { user: { select: { firstName: true, lastName: true } } },
   });
   const classement = [...membres].sort((a, b) => b.cashCents - a.cashCents);
   const monRang = classement.findIndex((m) => m.id === membership.id) + 1;
@@ -194,7 +194,7 @@ export default async function BilanPage() {
               <tr key={membre.id} className={membre.id === membership.id ? "me" : ""}>
                 <td className="rank-num">{index + 1}</td>
                 <td>
-                  {membre.user.name ?? "Joueur"}
+                  {membre.user.firstName} {membre.user.lastName}
                   {membre.id === membership.id ? " (vous)" : ""}
                 </td>
                 <td className="r">
