@@ -998,3 +998,221 @@ h1 {
   align-items: flex-end;
   gap: 8px;
 }
+
+/* ---------------------------------------------------------------------------
+   S7 - Portefeuille & gains (FO-4) + bilan de fin de partie (FO-5)
+   Maquettes : blocs compacts de positions (grille x3, défilement au-delà
+   de la 2e ligne), courbe de valeur en escalier, journal de trésorerie,
+   héros de classement et historique détaillé de fin de partie.
+   --------------------------------------------------------------------------- */
+
+.kpis.kpis-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.pos-wrap {
+  max-height: 336px;
+  overflow-y: auto;
+}
+
+.pos-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.pos {
+  display: block;
+  background: #ffffff;
+  border: 1px solid var(--sg-line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.pos:hover {
+  border-color: var(--sg-green);
+}
+
+.pos .t {
+  font-size: 12.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pos .t .badge {
+  font-size: 9px;
+  padding: 1px 6px;
+}
+
+.star {
+  color: var(--sg-gold);
+}
+
+.mini-j {
+  height: 6px;
+  background: #e2e8f0;
+  border-radius: 99px;
+  overflow: hidden;
+  margin: 8px 0 6px;
+}
+
+.mini-j i {
+  display: block;
+  height: 100%;
+  background: var(--sg-green);
+}
+
+.pos .d {
+  font-size: 11px;
+  color: var(--sg-gray);
+}
+
+.pos .v {
+  font-size: 12.5px;
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+/* Statut « perdue » d'une position soldée sur événement déficitaire. */
+
+.st.ko {
+  background: #fef2f2;
+  color: var(--sg-red);
+}
+
+.down {
+  color: var(--sg-red);
+}
+
+.courbe-note {
+  font-size: 11px;
+  color: var(--sg-gray);
+  margin-top: 8px;
+}
+
+/* Journal de trésorerie (extraits FO-4) et historique de fin de
+   partie (FO-5) : même table compacte. */
+
+.fin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.fin-table th {
+  text-align: left;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--sg-gray);
+  padding: 4px 8px;
+  border-bottom: 2px solid var(--sg-line);
+}
+
+.fin-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--sg-line);
+  vertical-align: middle;
+}
+
+.fin-table td.r,
+.fin-table th.r {
+  text-align: right;
+}
+
+.fin-table td.j-date {
+  color: var(--sg-gray);
+  white-space: nowrap;
+  width: 90px;
+}
+
+.fin-table tr.total td {
+  font-weight: 700;
+  border-top: 2px solid var(--sg-line);
+  background: #f8fafc;
+}
+
+.fin-table tr.me td {
+  background: var(--sg-green-light);
+}
+
+.fin-table .rank-num {
+  color: var(--sg-gray);
+  width: 28px;
+}
+
+/* Héros de fin de partie (maquette FO-5) : classement X/N et valeur
+   finale sur fond dégradé charte. */
+
+.bilan-hero {
+  background: linear-gradient(120deg, #0f5c36, var(--sg-green));
+  color: #ffffff;
+  border-radius: 14px;
+  padding: 18px 20px;
+  margin-bottom: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.bilan-hero .lab {
+  font-size: 11px;
+  opacity: 0.85;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.bilan-hero .big {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.bilan-hero .big .sub {
+  font-size: 18px;
+}
+
+.bilan-hero .big-mid {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.bilan-hero .small-note {
+  font-size: 12px;
+  opacity: 0.9;
+  margin-top: 2px;
+}
+
+.bilan-hero .hero-right {
+  text-align: right;
+}
+
+.bilan-top {
+  align-items: flex-start;
+}
+
+@media (max-width: 960px) {
+  .kpis.kpis-4 {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .pos-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pos-wrap {
+    max-height: none;
+  }
+
+  .bilan-hero .hero-right {
+    text-align: left;
+  }
+}
