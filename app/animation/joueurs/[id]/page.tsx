@@ -13,6 +13,9 @@ import {
   toEngineEvent,
 } from "@/lib/simulation";
 
+import BoShell from "@/components/animation/BoShell";
+import BoTabs from "@/components/animation/BoTabs";
+
 // Consultation du portefeuille d'un joueur par l'animateur (maquette
 // BO-11, action « consultation du portefeuille joueur ») : KPIs au
 // jalon courant (trésorerie, gains encaissés, gains potentiels nets,
@@ -20,10 +23,10 @@ import {
 // affaire. Lecture seule : l'animateur ne touche jamais aux positions
 // d'un joueur.
 
-const POSITION_STATUS_LABELS: Record<string, { label: string; cls: string }> = {
-  ACTIVE: { label: "en cours", cls: "sig-chip sig-ok" },
-  CLOSED: { label: "soldée", cls: "sig-chip sig-off" },
-  LOST: { label: "perdue", cls: "sig-chip sig-absent" },
+const POSITION_STATUS_LABELS: Record<string, { label: string; dot: string }> = {
+  ACTIVE: { label: "en cours", dot: "g" },
+  CLOSED: { label: "soldée", dot: "r" },
+  LOST: { label: "perdue", dot: "loss" },
 };
 
 const TYPE_LABELS: Record<string, string> = {
@@ -138,29 +141,33 @@ export default async function JoueurPage({
               : membership.positions.some((p) => p.takenAtStep === currentStepNumber)
                 ? "en saisie (panier non confirmé)"
                 : "absent";
-  const saisieCls =
+  const saisieDot =
     saisieLabel.startsWith("confirmé") || saisieLabel === "partie terminée"
-      ? "sig-chip sig-ok"
+      ? "g"
       : saisieLabel === "je passe"
-        ? "sig-chip sig-off"
+        ? "r"
         : saisieLabel === "absent"
-          ? "sig-chip sig-absent"
-          : "sig-chip sig-edit";
+          ? "loss"
+          : "o";
 
   return (
-    <main className="anim-page">
-      <header className="anim-head">
-        <h1>
-          {membership.user.firstName} {membership.user.lastName}
-        </h1>
-        <p className="muted">
-          {membership.session.name} · saisie :{" "}
-          <span className={saisieCls}>{saisieLabel}</span>
+    <main className="anim-page bo-host">
+      <BoShell
+        subtitle={`Portefeuille joueur — ${membership.session.name}`}
+        actions={
+          <Link href="/animation/joueurs" className="bo-btn ghost small">
+            ← Vue Joueurs
+          </Link>
+        }
+      >
+        <BoTabs active="joueurs" />
+
+        <p style={{ margin: "0 0 14px" }}>
+          <b>
+            {membership.user.firstName} {membership.user.lastName}
+          </b>{" "}
+          · saisie : <span className={`dot ${saisieDot}`}></span> {saisieLabel}
         </p>
-      </header>
-      <p style={{ margin: "0 0 10px" }}>
-        <Link href="/animation/joueurs">← Vue Joueurs</Link>
-      </p>
 
       <div className="kpis kpis-4">
         <div className="kpi">
@@ -226,7 +233,7 @@ export default async function JoueurPage({
                 const status =
                   POSITION_STATUS_LABELS[position.status] ?? {
                     label: position.status,
-                    cls: "sig-chip sig-off",
+                    dot: "r",
                   };
                 return (
                   <tr key={position.id}>
@@ -240,7 +247,8 @@ export default async function JoueurPage({
                     <td className="j-date">É{position.takenAtStep + 1}</td>
                     <td className="r">{euros(position.investedCents)}</td>
                     <td>
-                      <span className={status.cls}>{status.label}</span>
+                      <span className={`dot ${status.dot}`}></span>
+                      {status.label}
                     </td>
                   </tr>
                 );
@@ -254,6 +262,7 @@ export default async function JoueurPage({
           ouvre la fiche partagée avec le joueur.
         </p>
       </section>
+      </BoShell>
     </main>
   );
 }

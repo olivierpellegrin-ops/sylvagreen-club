@@ -1961,3 +1961,523 @@ h1 {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================
+   S9d — Refonte visuelle du backoffice animateur à la maquette
+   (BO-8 → BO-13) : cadre « bo » bandeau noir SYLVAGREEN CLUB,
+   bandeau d'étape sombre, pastilles, badges, jauges, barre de
+   signaux verticale, mini-Gantt à pistes de l'éditeur.
+   ============================================================ */
+
+/* Cadre backoffice : la page animateur devient la « console » de
+   la maquette, carte claire arrondie sur fond neutre. */
+
+.bo-host {
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.bo-host h1 {
+  display: none;
+}
+
+.bo-frame {
+  background: #f8fafc;
+  border: 1px solid #334155;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 10px 40px rgba(15, 23, 42, 0.18);
+}
+
+.bo-head {
+  background: #111827;
+  color: #ffffff;
+  padding: 12px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.bo-logo {
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.bo-logo em {
+  font-style: normal;
+  color: #7ee2ae;
+  font-size: 10.5px;
+  display: block;
+}
+
+.bo-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.bo-live b {
+  color: #7ee2ae;
+  font-weight: 600;
+}
+
+.bo-body {
+  padding: 16px 20px 26px;
+}
+
+/* Bandeau d'étape sombre (maquette .etape) : jalon courant, date
+   simulée, pas de temps, horloge de pause, confirmations et
+   boutons de barrière. */
+
+.bo-step {
+  background: #111827;
+  color: #e2e8f0;
+  border-radius: 12px;
+  padding: 10px 16px;
+  display: flex;
+  gap: 26px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  font-size: 12.5px;
+}
+
+.bo-step b {
+  color: #7ee2ae;
+}
+
+.bo-step-count {
+  font-size: 15px;
+}
+
+.bo-step-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.bo-step-actions form,
+.bo-table form,
+.bo-step form {
+  margin: 0;
+}
+
+.bo-chrono {
+  display: inline-flex;
+  font-family: ui-monospace, monospace;
+  font-weight: 700;
+  color: #fbbf24;
+}
+
+/* Boutons backoffice (maquette .btn / .btn.ghost / .btn.small) :
+   indépendants des boutons du front-office joueur. */
+
+.bo-btn {
+  display: inline-block;
+  background: var(--sg-green);
+  color: #ffffff;
+  border: 1.5px solid transparent;
+  border-radius: 9px;
+  padding: 9px 16px;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: none;
+  line-height: 1.2;
+}
+
+.bo-btn:hover:not(:disabled) {
+  background: var(--sg-green-dark);
+}
+
+.bo-btn.small {
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+
+.bo-btn.ghost {
+  background: #ffffff;
+  color: var(--sg-green-dark);
+  border-color: var(--sg-green);
+}
+
+.bo-btn.ghost:hover:not(:disabled) {
+  background: var(--sg-green-light);
+}
+
+.bo-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Pastilles de statut (maquette .dot) : verte = confirmé/ok,
+   orange = édite/en saisie/à surveiller, grise = absent/je passe,
+   rouge = perdu/critique. */
+
+.dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.dot.g {
+  background: #16a34a;
+}
+
+.dot.o {
+  background: var(--sg-orange);
+}
+
+.dot.r {
+  background: #cbd5e1;
+}
+
+.dot.loss {
+  background: var(--sg-red);
+}
+
+/* Lignes de table : coup de cœur et joueurs en alerte sur fond
+   jaune pâle, affaires programmées estompées. */
+
+.tr-hot,
+.tr-cc {
+  background: #fffbeb;
+}
+
+.tr-prog {
+  opacity: 0.6;
+}
+
+/* Alertes de la vue Joueurs (texte + pastille, sans chip). */
+
+.alerte {
+  white-space: nowrap;
+  margin-right: 8px;
+}
+
+.alerte.al-mid {
+  color: var(--sg-orange);
+}
+
+.alerte.al-hot {
+  color: var(--sg-red);
+}
+
+.alerte.al-soft {
+  color: var(--sg-gray);
+}
+
+/* Barre de signaux verticale (maquette .vbar) : une barre
+   colorée par joueur, prénom et statut à droite. */
+
+.vbar .vb {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--sg-line);
+  background: #ffffff;
+  margin-bottom: 5px;
+}
+
+.vbar .vb i {
+  width: 7px;
+  height: 32px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.vbar .vb small {
+  font-weight: 500;
+  color: var(--sg-gray);
+  margin-left: auto;
+  font-size: 10px;
+}
+
+.vbar .vb.vb-hot {
+  border-color: var(--sg-orange);
+}
+
+.v-ok {
+  background: #16a34a;
+}
+
+.v-edit {
+  background: var(--sg-orange);
+}
+
+.v-saisie {
+  background: #cbd5e1;
+}
+
+.v-abs {
+  background: #dc2626;
+}
+
+/* Statuts texte de la vue Affaires. */
+
+.st-open {
+  color: var(--sg-green);
+}
+
+.st-scen,
+.bo-encours {
+  color: var(--sg-orange);
+}
+
+.st-neutral {
+  color: var(--sg-gray);
+}
+
+.st.warn {
+  color: var(--sg-orange);
+}
+
+.st.warn i {
+  background: var(--sg-orange);
+}
+
+/* Badges de type d'affaire (maquette : crédit-bail vert, capital
+   et participatif bleu, coup de cœur doré) et note fond sombre. */
+
+.badge.b-cb {
+  background: var(--sg-green-light);
+  color: var(--sg-green-dark);
+}
+
+.badge.b-cap {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+.badge.b-coup {
+  background: #fdf3d7;
+  color: var(--sg-gold);
+  border: 1px solid #e9d8a6;
+  margin-left: 6px;
+}
+
+.b-note {
+  display: inline-block;
+  background: #0f172a;
+  color: #7ee2ae;
+  font-family: ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 20px;
+}
+
+/* Jauge de souscription (maquette .jauge). */
+
+.jauge {
+  display: inline-block;
+  background: #eef2f6;
+  border-radius: 20px;
+  height: 9px;
+  overflow: hidden;
+  min-width: 60px;
+  vertical-align: middle;
+  width: 60px;
+}
+
+.jauge i {
+  display: block;
+  height: 100%;
+  border-radius: 20px;
+  background: var(--sg-green);
+}
+
+.jauge.full i {
+  background: var(--sg-green-dark);
+}
+
+/* Recherche du bandeau (vue Joueurs). */
+
+.bo-search input {
+  border-radius: 8px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #ffffff;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-family: inherit;
+  min-width: 200px;
+}
+
+.bo-proj {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Colonnes : matrice à gauche, signaux à droite (BO-8), trois
+   encadrés sous la table (BO-9). */
+
+.bo-split {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.bo-lines {
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.bo-table {
+  margin-bottom: 14px;
+}
+
+/* Éditeur (BO-10) : trois encadrés côte à côte, table de valeurs
+   dérivées, pastilles de script, mini-Gantt à pistes. */
+
+.ed-grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.ed-grid3 .card {
+  margin-bottom: 14px;
+}
+
+.ed-grid .card,
+.ed-grid3 .card {
+  margin-bottom: 14px;
+}
+
+.ed-pills {
+  margin: 0 0 8px;
+}
+
+.pill {
+  display: inline-block;
+  font-size: 10.5px;
+  background: #eef2f6;
+  color: #475569;
+  border-radius: 6px;
+  padding: 2px 8px;
+  margin: 0 4px 4px 0;
+}
+
+.pill-ev-o {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.pill-ev-r {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.pill-ev-g {
+  background: var(--sg-green-light);
+  color: var(--sg-green-dark);
+}
+
+.ed-kv-table td {
+  font-size: 12px;
+  padding: 6px 8px;
+}
+
+.ev {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  border-radius: 6px;
+  font-size: 10px;
+  padding: 1px 6px;
+  margin-left: 4px;
+  display: inline-block;
+}
+
+/* Mini-Gantt : une rangée par phase, bloc positionné au prorata
+   des mois, échelle en dessous. */
+
+.gantt {
+  border: 1px solid var(--sg-line);
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 12px;
+}
+
+.g-row {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 11.5px;
+}
+
+.g-track {
+  position: relative;
+  background: #f1f5f9;
+  border-radius: 6px;
+  height: 20px;
+}
+
+.g-track i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 6px;
+  font-size: 9.5px;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.ph-fab {
+  background: #94a3b8;
+}
+
+.ph-ms {
+  background: #0ea5e9;
+}
+
+.ph-loy {
+  background: var(--sg-green);
+}
+
+.ph-vr {
+  background: var(--sg-green-dark);
+}
+
+.g-months {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 10px;
+  font-size: 9.5px;
+  color: var(--sg-gray);
+}
+
+.g-months div span {
+  border-left: 1px solid #cbd5e1;
+  padding-left: 4px;
+}
+
+@media (max-width: 960px) {
+  .bo-split,
+  .ed-grid3 {
+    grid-template-columns: 1fr;
+  }
+}

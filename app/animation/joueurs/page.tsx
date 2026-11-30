@@ -17,27 +17,36 @@ import {
   toEngineEvent,
 } from "@/lib/simulation";
 
+import BoShell from "@/components/animation/BoShell";
 import BoTabs from "@/components/animation/BoTabs";
 
 // Vue « Joueurs » du backoffice animateur (maquette BO-11, spec
-// §4.3) : un joueur par ligne — trésorerie, gains encaissés vs
-// potentiels (mêmes métriques NETTES du capital engagé que le
-// portefeuille joueur, règle S7f), positions, statut de saisie et
-// alertes calculées (enveloppe presque épuisée ou très peu engagée,
-// absence de position, panier non confirmé, absent, zéro coup de
-// cœur). Le nom du joueur ouvre la consultation de son portefeuille
-// (fiche joueur). Les relances individuelles par email arriveront
-// avec la brique T1.
+// §4.3), disposition fidèle à la maquette : un joueur par ligne —
+// trésorerie, gains encaissés vs potentiels (mêmes métriques
+// NETTES du capital engagé que le portefeuille joueur, règle S7f),
+// positions, alertes en pastilles (enveloppe presque épuisée ou
+// très peu engagée, absence de position, panier non confirmé,
+// absent, zéro coup de cœur) et boutons Portefeuille / Relancer.
+// Le champ de recherche du bandeau filtre la liste (GET ?q=).
+// Les relances individuelles par email arriveront avec la brique
+// T1.
 
 const SEUIL_ENVELOPPE_BASSE = 0.15;
 const SEUIL_ENVELOPPE_DORMANTE = 0.6;
 
 interface Alerte {
   label: string;
-  cls: string;
+  // Niveau maquette : « mid » = pastille orange, texte orange ;
+  // « hot » = pastille orange, texte rouge ; « soft » = pastille
+  // grise, texte discret.
+  cls: "al-mid" | "al-hot" | "al-soft";
 }
 
-export default async function JoueursPage() {
+export default async function JoueursPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string | string[] }>;
+}) {
   const session = await auth();
   if (!session?.user?.sessionId) {
     redirect("/login");
@@ -46,6 +55,9 @@ export default async function JoueursPage() {
   if (role !== "ANIMATOR" && role !== "ADMIN") {
     redirect("/");
   }
+  const params = await searchParams;
+  const queryRaw = params.q;
+  const query = (Array.isArray(queryRaw) ? queryRaw[0] : queryRaw ?? "").trim().toLowerCase();
 
   const clubSession = await prisma.clubSession.findUnique({
     where: { id: session.user.sessionId },
@@ -126,8 +138,8 @@ export default async function JoueursPage() {
     }
   }
 
-  // Signaux de saisie au jalon courant (mêmes statuts que la vue
-  // Session : confirmé / réédite / en saisie / je passe / absent).
+  // Signaux de saisie au jalon courant : alimentent les alertes
+  // (absent, panier non confirmé) et le bandeau de comptage.
   const signalsInput: SignalMembership[] = clubSession.memberships.map(
     (membership) => ({
       id: membership.id,
@@ -178,7 +190,7 @@ export default async function JoueursPage() {
         alertes.push({ label: "enveloppe très peu engagée", cls: "al-mid" });
       }
       if (positions.length === 0) {
-        alertes.push({ label: "aucune position depuis le début", cls: "al-soft" });
+        alertes.push({ label: "aucune position depuis le début", cls: "al-hot" });
       } else if (
         currentStepNumber !== null &&
         !positions.some((p) => p.takenAtStep === currentStepNumber)
@@ -212,47 +224,67 @@ export default async function JoueursPage() {
         potentiel,
         positionsLabel,
         statutLabel: signal?.statusLabel ?? "—",
-        statutClass: signal?.signalClass ?? "sig-off",
         alertes,
       };
     })
     .sort((a, b) => a.fullName.localeCompare(b.fullName));
 
-  return (
-    <main className="anim-page">
-      <header className="anim-head">
-        <h1>Joueurs — {clubSession.name}</h1>
-        <p className="muted">
-          Vue « Joueurs » : trésoreries, gains, positions et alertes du
-          club, étape par étape.
-        </p>
-      </header>
-      <BoTabs active="joueurs" />
+  const rowsFiltres = query
+    ? rows.filter(
+        (row) =>
+          row.fullName.toLowerCase().includes(query) ||
+          row.positionsLabel.toLowerCase().includes(query)
+      )
+    : rows;
 
-      <section className="card">
-        <h2 className="card-t">
-          Joueurs de la session ({rows.length})
-        </h2>
-        {rows.length === 0 ? (
-          <p className="muted" style={{ margin: 0 }}>
-            Aucun joueur inscrit pour l&apos;instant : les inscriptions
-            arrivent avec le code d&apos;invitation de la session.
-          </p>
-        ) : (
-          <table className="fin-table">
-            <thead>
+  const nbConfirmes = signals.filter(
+    (signal) => signal.signalClass === "sig-ok"
+  ).length;
+
+  return (
+    <main className="anim-page bo-host">
+      <BoShell
+        subtitle={`Vue Joueurs — ${rows.length} joueurs · ${
+          currentStepNumber === null
+            ? "partie terminée"
+            : `étape ${currentStepNumber + 1}/5`
+        }`}
+        actions={
+          <form action="/animation/joueurs" method="get" className="bo-search">
+            <input
+              name="q"
+              type="search"
+              placeholder="Rechercher un joueur…"
+              defaultValue={query}
+            />
+          </form>
+        }
+      >
+        <BoTabs active="joueurs" />
+
+        <table className="fin-table bo-table">
+          <thead>
+            <tr>
+              <th>Joueur</th>
+              <th className="r">Trésorerie</th>
+              <th className="r">Gains encaissés</th>
+              <th className="r">Gains potentiels</th>
+              <th>Positions</th>
+              <th>Alertes</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rowsFiltres.length === 0 ? (
               <tr>
-                <th>Joueur</th>
-                <th className="r">Trésorerie</th>
-                <th className="r">Gains encaissés</th>
-                <th className="r">Gains potentiels</th>
-                <th>Positions</th>
-                <th>Saisie</th>
-                <th>Alertes</th>
+                <td colSpan={7} className="muted">
+                  {rows.length === 0
+                    ? "Aucun joueur inscrit pour l'instant : les inscriptions arrivent avec le code d'invitation de la session."
+                    : "Aucun joueur ne correspond à cette recherche."}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
+            ) : (
+              rowsFiltres.map((row) => (
                 <tr key={row.membershipId}>
                   <td>
                     <Link href={`/animation/joueurs/${row.membershipId}`}>
@@ -280,34 +312,65 @@ export default async function JoueursPage() {
                   </td>
                   <td>{row.positionsLabel}</td>
                   <td>
-                    <span className={`sig-chip ${row.statutClass}`}>
-                      {row.statutLabel}
-                    </span>
-                  </td>
-                  <td>
                     {row.alertes.length === 0 ? (
-                      "—"
+                      <span className="neutral">—</span>
                     ) : (
                       row.alertes.map((alerte) => (
-                        <span key={alerte.label} className={`alert-chip ${alerte.cls}`}>
+                        <span
+                          key={alerte.label}
+                          className={`alerte ${alerte.cls}`}
+                        >
+                          <span
+                            className={`dot ${
+                              alerte.cls === "al-soft" ? "r" : "o"
+                            }`}
+                          ></span>
                           {alerte.label}
                         </span>
                       ))
                     )}
                   </td>
+                  <td>
+                    <Link
+                      href={`/animation/joueurs/${row.membershipId}`}
+                      className="bo-btn ghost small"
+                    >
+                      Portefeuille
+                    </Link>
+                    {row.alertes.some(
+                      (alerte) => alerte.cls !== "al-soft"
+                    ) ? (
+                      <button
+                        type="button"
+                        className="bo-btn ghost small"
+                        disabled
+                        title="Relances individuelles par email : brique T1."
+                      >
+                        Relancer
+                      </button>
+                    ) : null}
+                  </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <p className="muted small" style={{ margin: "10px 0 0" }}>
-          Gains potentiels nets du capital engagé (positions en cours
-          valorisées, même définition que le portefeuille joueur). Le nom
-          d&apos;un joueur ouvre la consultation de son portefeuille ;
-          les relances individuelles par email arriveront avec la brique
-          T1.
+              ))
+            )}
+            {rows.length > 0 ? (
+              <tr>
+                <td colSpan={7} className="muted small">
+                  {nbConfirmes} confirmé{nbConfirmes > 1 ? "s" : ""} ·{" "}
+                  {rows.length - nbConfirmes} en saisie / réédite / absent ·
+                  gains potentiels nets du capital engagé, même définition que
+                  le portefeuille joueur.
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+        <p className="muted small" style={{ margin: "12px 0 0" }}>
+          Le nom d&apos;un joueur ou son bouton Portefeuille ouvrent la
+          consultation de son portefeuille ; les relances individuelles par
+          email arriveront avec la brique T1.
         </p>
-      </section>
+      </BoShell>
     </main>
   );
 }
