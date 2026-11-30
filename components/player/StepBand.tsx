@@ -1,21 +1,40 @@
-// Bandeau d'etapes T0 -> T4 + resolution (maquette FO-1, barriere a
-// deux niveaux) : statut de chaque jalon de session, et bouton unique
-// d'etat du joueur. Brique S4 : rendu complet a partir des jalons en
-// base, boutons inertes (la passation d'ordre arrive en S6, le
-// figage au calcul en S5).
+import {
+  confirmStepAction,
+  passStepAction,
+  unlockStepAction,
+} from "@/app/player-actions";
+
+// Bandeau d'étapes T0 -> T4 + résolution (maquettes FO-1 / FO-4,
+// barrière à deux niveaux, spec §3.2 bis) : statut de chaque jalon de
+// session et bouton unique d'état du joueur — « Valider mes
+// positions » quand la saisie est en cours, « Éditer mes positions »
+// une fois confirmé (l'édition déverrouille le statut, la
+// reconfirmation remplace l'horodatage), « Je passe cette étape » en
+// action secondaire. Le bouton se fige quand l'étape passe en calcul.
 
 export interface StepBandProps {
   steps: ReadonlyArray<{ step: number; status: string }>;
   currentStep: number | null;
   playerStatus: "PENDING" | "CONFIRMED" | "PASSED" | null;
   positionsCount: number;
+  // Jalon courant figé (calcul en cours) : saisie et éditions bloquées.
+  stepFrozen?: boolean;
+  // Horodatage de la dernière confirmation du joueur sur l'étape.
+  confirmedAt?: Date | null;
 }
+
+const timeFormatter = new Intl.DateTimeFormat("fr-FR", {
+  hour: "2-digit",
+  minute: "2-digit",
+});
 
 export default function StepBand({
   steps,
   currentStep,
   playerStatus,
   positionsCount,
+  stepFrozen = false,
+  confirmedAt = null,
 }: StepBandProps) {
   const ordered = steps.slice().sort((a, b) => a.step - b.step);
   const plural = positionsCount > 1 ? "s" : "";
@@ -39,30 +58,44 @@ export default function StepBand({
       <div className="me">
         {currentStep === null ? (
           <small>Partie terminée</small>
+        ) : stepFrozen ? (
+          <small>Étape en calcul — positions figées</small>
+        ) : playerStatus === "CONFIRMED" ? (
+          <>
+            <small>
+              validé à {confirmedAt ? timeFormatter.format(confirmedAt) : "—"}{" "}
+              · rééditable tant que l&apos;animateur n&apos;a pas validé
+            </small>
+            <form action={unlockStepAction}>
+              <button type="submit" className="pbtn ghost">
+                Éditer mes positions ({positionsCount})
+              </button>
+            </form>
+          </>
         ) : playerStatus === "PASSED" ? (
-          <small>Étape passée</small>
+          <>
+            <small>étape passée</small>
+            <form action={unlockStepAction}>
+              <button type="submit" className="pbtn ghost">
+                Reprendre mes positions
+              </button>
+            </form>
+          </>
         ) : (
           <>
             <small>
               {positionsCount} position{plural} saisie{plural}
             </small>
-            <button
-              type="button"
-              className="pbtn"
-              disabled
-              title="Passation d'ordre : brique S6"
-            >
-              {playerStatus === "CONFIRMED" ? "Éditer" : "Valider"} mes
-              positions ({positionsCount})
-            </button>
-            <button
-              type="button"
-              className="pbtn ghost"
-              disabled
-              title="Passation d'ordre : brique S6"
-            >
-              Je passe cette étape
-            </button>
+            <form action={confirmStepAction}>
+              <button type="submit" className="pbtn">
+                Valider mes positions ({positionsCount})
+              </button>
+            </form>
+            <form action={passStepAction}>
+              <button type="submit" className="pbtn ghost">
+                Je passe cette étape
+              </button>
+            </form>
           </>
         )}
       </div>

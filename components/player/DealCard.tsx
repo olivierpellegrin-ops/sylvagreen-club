@@ -1,10 +1,13 @@
+import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 
 import { euros, percent } from "@/lib/format";
+import { maxSubscribers } from "@/lib/engine/projection";
 
-// Carte affaire du catalogue (maquette FO-1) : note de credibilite,
-// titre et badges, descriptif, jauge de souscription, TRI et risque,
-// bouton de prise de position (inerte en S4, actif en S6).
+// Carte affaire du catalogue (maquette FO-1) : note de crédibilité,
+// titre et badges, descriptif, jauge de souscription, TRI et risque.
+// Brique S6 : « Prendre position » ouvre la fiche affaire (FO-2), qui
+// mène à l'écran d'ordre (FO-3) — trois clics au total.
 
 type DealWithCount = Prisma.DealGetPayload<{
   include: { _count: { select: { positions: true } } };
@@ -16,20 +19,26 @@ const TYPE_LABELS: Record<string, { label: string; badgeClass: string }> = {
   PRET_PARTICIPATIF: { label: "Prêt participatif", badgeClass: "b-cap" },
 };
 
-export default function DealCard({ deal }: { deal: DealWithCount }) {
+export default function DealCard({
+  deal,
+  positionTaken = false,
+}: {
+  deal: DealWithCount;
+  positionTaken?: boolean;
+}) {
   const type = TYPE_LABELS[deal.type] ?? {
     label: deal.type,
     badgeClass: "b-cap",
   };
 
   // Nombre de parts offertes : montant souscrit / part par souscripteur.
-  const maxSubscribers = Math.max(
-    1,
-    Math.round(deal.targetAmountCents / deal.partPerSubscriberCents)
+  const maxSubs = maxSubscribers(
+    deal.targetAmountCents,
+    deal.partPerSubscriberCents
   );
   const subscribers = deal._count.positions;
-  const ratio = Math.min(100, Math.round((subscribers / maxSubscribers) * 100));
-  const full = subscribers >= maxSubscribers;
+  const ratio = Math.min(100, Math.round((subscribers / maxSubs) * 100));
+  const full = subscribers >= maxSubs;
 
   const closed = deal.status === "CLOSED" || deal.status === "SCENARIO_RUNNING";
 
@@ -55,7 +64,7 @@ export default function DealCard({ deal }: { deal: DealWithCount }) {
       </div>
       <div className="deal-jauge">
         <div className="jw">
-          Souscription : <b>{subscribers}/{maxSubscribers}</b>
+          Souscription : <b>{subscribers}/{maxSubs}</b>
           {ratio > 0 ? ` (${ratio} %)` : ""}
         </div>
         <div className={full ? "jauge full" : "jauge"}>
@@ -68,18 +77,29 @@ export default function DealCard({ deal }: { deal: DealWithCount }) {
       </div>
       <div className="deal-actions" style={{ textAlign: "right" }}>
         {deal.status === "OPEN" ? (
-          <button
-            type="button"
-            className="pbtn"
-            disabled
-            title="Passation d'ordre : brique S6"
-          >
-            Prendre position
-          </button>
+          positionTaken ? (
+            <Link className="deal-taken" href={`/affaires/${deal.id}`}>
+              ✓ Position prise — voir la fiche
+            </Link>
+          ) : (
+            <Link className="pbtn" href={`/affaires/${deal.id}`}>
+              Prendre position
+            </Link>
+          )
         ) : deal.status === "CLOSED" ? (
-          <span className="deal-closed-label">Affaire close</span>
+          <>
+            <span className="deal-closed-label">Affaire close</span>{" "}
+            <Link className="deal-link" href={`/affaires/${deal.id}`}>
+              voir la fiche
+            </Link>
+          </>
         ) : deal.status === "SCENARIO_RUNNING" ? (
-          <span className="deal-closed-label">Scénario en cours</span>
+          <>
+            <span className="deal-closed-label">Scénario en cours</span>{" "}
+            <Link className="deal-link" href={`/affaires/${deal.id}`}>
+              voir la fiche
+            </Link>
+          </>
         ) : (
           <span className="deal-closed-label">
             Programmée · étape T{deal.appearAtStep}

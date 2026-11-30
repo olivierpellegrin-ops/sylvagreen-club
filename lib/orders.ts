@@ -1,0 +1,345 @@
+import type { Deal, GameEvent, ScheduleEntry } from "@prisma/client";
+
+import { prisma } from "@/lib/db";
+import { positionFlows } from "@/lib/engine/flows";
+import {
+  maxSubscribers,
+  summarizeFlows,
+  type ProjectionSummary,
+} from "@/lib/engine/projection";
+import type { EngineFlow } from "@/lib/engine/types";
+import {
+  toEngineDeal,
+  toEngineEntry,
+  toEngineEvent,
+} from "@/lib/simulation";
+
+// Passation d'ordre (brique S6, spec §3.3 et §4.1) : prise et retrait
+// de position, panier de l'étape, barrière niveau 1 (statut de saisie
+// du joueur). Toute valeur affichée au joueur est calculée par le
+// même moteur que le journal de trésorerie (positionFlows, événements
+// révélés) : cohérence des chiffres par construction (spec §6.4).
+
+// Projection d'une prise de position sur une affaire à un jalon :
+// flux du joueur et récapitulatif, sur l'échéancier transformé par
+// les événements RÉVÉLÉS (les aléas non révélés ne changent pas la
+// projection affichée : maîtrise du suspense).
+export function dealProjection(
+  deal: Pick<
+    Deal,
+    "id" | "targetAmountCents" | "partPerSubscriberCents" | "appearAtStep"
+  >,
+  entries: readonly ScheduleEntry[],
+  events: readonly GameEvent[],
+  stepDurationMonths: number,
+  takenAtStep: number
+): { flows: EngineFlow[]; summary: ProjectionSummary } {
+  const engineEntries = entries.map(toEngineEntry);
+  const engineEvents = events
+    .filter((event) => event.isRevealed)
+    .map(toEngineEvent);
+  const flows = positionFlows(
+    toEngineDeal(deal),
+    engineEntries,
+    engineEvents,
+    stepDurationMonths,
+    takenAtStep
+  );
+  return { flows, summary: summarizeFlows(flows) };
+}
+
+// Jalon ouvert d'une session : premier jalon OPEN trié (un jalon en
+// calcul COMPUTING est figé : plus aucune saisie n'est possible).
+export function openStepOf(
+  sessionSteps: ReadonlyArray<{ step: number; status: string }>
+): number | null {
+  const open = sessionSteps
+    .filter((step) => step.status === "OPEN")
+    .sort((a, b) => a.step - b.step);
+  return open.length > 0 ? open[0].step : null;
+}
+
+// Statut du jalon courant de la session (null = partie terminée).
+export function stepStatusOf(
+  sessionSteps: ReadonlyArray<{ step: number; status: string }>,
+  currentStep: number | null
+): string | null {
+  if (currentStep === null) return null;
+  return (
+    sessionSteps.find((step) => step.step === currentStep)?.status ?? null
+  );
+}
+
+// Trésorerie provisoire du joueur pendant l'étape : la trésorerie en
+// base reflète le dernier calcul de l'animateur ; les positions prises
+// à l'étape courante ne sont débitées qu'à la validation. On les
+// soustrait pour connaître l'enveloppe encore disponible.
+export async function provisionalAvailableCents(
+  membershipId: string,
+  cashCents: number,
+  currentStep: number
+): Promise<number> {
+  const taken = await prisma.position.findMany({
+    where: { membershipId, takenAtStep: currentStep },
+    select: { investedCents: true },
+  });
+  return (
+    cashCents -
+    taken.reduce((total, position) => total + position.investedCents, 0)
+  );
+}
+
+// Déverrouille le statut de saisie du joueur sur un jalon (spec
+// §3.2 bis : toute édition déverrouille le statut ; l'horodatage de
+// la reconfirmation remplacera le précédent).
+async function unlockPlayerStep(
+  membershipId: string,
+  step: number
+): Promise<void> {
+  await prisma.playerStep.upsert({
+    where: { membershipId_step: { membershipId, step } },
+    create: { membershipId, step, status: "PENDING" },
+    update: { status: "PENDING", confirmedAt: null },
+  });
+}
+
+// Confirme les positions du joueur sur le jalon courant (bouton
+// « Valider mes positions » de la barrière niveau 1). Les positions
+// du panier reçoivent l'horodatage de reconfirmation quand le joueur
+// avait déjà confirmé puis édité.
+export async function confirmPlayerStep(
+  membershipId: string
+): Promise<boolean> {
+  const membership = await prisma.membership.findUnique({
+    where: { id: membershipId },
+    include: { session: { include: { sessionSteps: true } } },
+  });
+  if (!membership) return false;
+
+  const currentStep = openStepOf(membership.session.sessionSteps);
+  if (currentStep === null) return false;
+
+  const existing = await prisma.playerStep.findUnique({
+    where: { membershipId_step: { membershipId, step: currentStep } },
+  });
+  const now = new Date();
+  await prisma.playerStep.upsert({
+    where: { membershipId_step: { membershipId, step: currentStep } },
+    create: { membershipId, step: currentStep, status: "CONFIRMED", confirmedAt: now },
+    update: { status: "CONFIRMED", confirmedAt: now },
+  });
+  if (existing?.status === "CONFIRMED") {
+    await prisma.position.updateMany({
+      where: { membershipId, takenAtStep: currentStep },
+      data: { reconfirmedAt: now },
+    });
+  }
+  return true;
+}
+
+// Déclare « Je passe cette étape » (action secondaire du bouton
+// unique, spec §3.3) : le joueur n'investit pas au jalon courant, la
+// barrière du club l'attend comme une confirmation.
+export async function passPlayerStep(membershipId: string): Promise<boolean> {
+  const membership = await prisma.membership.findUnique({
+    where: { id: membershipId },
+    include: { session: { include: { sessionSteps: true } } },
+  });
+  if (!membership) return false;
+
+  const currentStep = openStepOf(membership.session.sessionSteps);
+  if (currentStep === null) return false;
+
+  await prisma.playerStep.upsert({
+    where: { membershipId_step: { membershipId, step: currentStep } },
+    create: { membershipId, step: currentStep, status: "PASSED" },
+    update: { status: "PASSED", confirmedAt: null },
+  });
+  return true;
+}
+
+// Déverrouille le statut du joueur sur le jalon courant : bouton
+// « Éditer mes positions » (une fois confirmé) ou « Reprendre mes
+// positions » (après un « Je passe »).
+export async function unlockCurrentStep(membershipId: string): Promise<boolean> {
+  const membership = await prisma.membership.findUnique({
+    where: { id: membershipId },
+    include: { session: { include: { sessionSteps: true } } },
+  });
+  if (!membership) return false;
+
+  const currentStep = openStepOf(membership.session.sessionSteps);
+  if (currentStep === null) return false;
+
+  await unlockPlayerStep(membershipId, currentStep);
+  return true;
+}
+
+export type TakePositionResult =
+  | { ok: true }
+  | { ok: false; reason: string };
+
+// Prise de position (écran FO-3) : une seule part par joueur et par
+// affaire, ticket déterminé par l'affaire (spec §3.3). L'engagement
+// enregistré est la somme des flux de souscription calculés par le
+// moteur pour ce jalon — la fenêtre de souscription d'une affaire se
+// ferme quand ses acomptes sont échus (une échéance échue avant
+// l'entrée du joueur ne lui est pas due : garde du moteur).
+export async function takePosition(
+  membershipId: string,
+  dealId: string
+): Promise<TakePositionResult> {
+  const membership = await prisma.membership.findUnique({
+    where: { id: membershipId },
+    include: { session: { include: { sessionSteps: true } } },
+  });
+  if (!membership) {
+    return { ok: false, reason: "Adhésion introuvable." };
+  }
+
+  const currentStep = openStepOf(membership.session.sessionSteps);
+  if (currentStep === null) {
+    return {
+      ok: false,
+      reason: "Aucune étape ouverte : la saisie est fermée.",
+    };
+  }
+
+  const deal = await prisma.deal.findUnique({
+    where: { id: dealId },
+    include: { scheduleEntries: true, events: true, positions: true },
+  });
+  if (!deal || deal.sessionId !== membership.sessionId) {
+    return { ok: false, reason: "Affaire inconnue dans cette session." };
+  }
+  if (deal.status !== "OPEN") {
+    return { ok: false, reason: "Cette affaire n'est plus souscriptible." };
+  }
+  if (deal.appearAtStep > currentStep) {
+    return {
+      ok: false,
+      reason: "Cette affaire n'est pas encore apparue au catalogue.",
+    };
+  }
+  if (deal.positions.some((position) => position.membershipId === membershipId)) {
+    return {
+      ok: false,
+      reason: "Vous avez déjà pris position sur cette affaire.",
+    };
+  }
+  const max = maxSubscribers(
+    deal.targetAmountCents,
+    deal.partPerSubscriberCents
+  );
+  if (deal.positions.length >= max) {
+    return {
+      ok: false,
+      reason: "Affaire close : toutes les parts sont souscrites.",
+    };
+  }
+
+  const { summary } = dealProjection(
+    deal,
+    deal.scheduleEntries,
+    deal.events,
+    membership.session.stepDurationMonths,
+    currentStep
+  );
+  if (summary.subscriptionCents <= 0) {
+    return {
+      ok: false,
+      reason:
+        "Les acomptes de cette affaire sont déjà engagés : elle n'est plus souscriptible.",
+    };
+  }
+
+  const available = await provisionalAvailableCents(
+    membershipId,
+    membership.cashCents,
+    currentStep
+  );
+  if (available < summary.subscriptionCents) {
+    return {
+      ok: false,
+      reason: "Trésorerie insuffisante pour cette position.",
+    };
+  }
+
+  try {
+    await prisma.position.create({
+      data: {
+        dealId: deal.id,
+        membershipId,
+        investedCents: summary.subscriptionCents,
+        takenAtStep: currentStep,
+        confirmedAt: new Date(),
+      },
+    });
+  } catch {
+    // Violation de l'unicité (deux ordres simultanés sur la même
+    // affaire) : la position existe déjà.
+    return {
+      ok: false,
+      reason: "Vous avez déjà pris position sur cette affaire.",
+    };
+  }
+
+  // Cumul des souscriptions (spec §3.3) : la dernière part ferme
+  // l'affaire — acompte à 100 %, affaire close, grisée au catalogue.
+  if (deal.positions.length + 1 >= max) {
+    await prisma.deal.update({
+      where: { id: deal.id },
+      data: { status: "CLOSED" },
+    });
+  }
+
+  // L'ordre déverrouille le statut de saisie du joueur (edition =
+  // retour à « en cours », spec §3.2 bis).
+  await unlockPlayerStep(membershipId, currentStep);
+  return { ok: true };
+}
+
+// Retrait d'une position du panier : uniquement au jalon où elle a
+// été prise, tant que l'étape est ouverte. Au-delà, la position est
+// engagée dans le calcul du club (gel à la validation animateur).
+export async function removePosition(
+  membershipId: string,
+  dealId: string
+): Promise<boolean> {
+  const membership = await prisma.membership.findUnique({
+    where: { id: membershipId },
+    include: { session: { include: { sessionSteps: true } } },
+  });
+  if (!membership) return false;
+
+  const currentStep = openStepOf(membership.session.sessionSteps);
+  if (currentStep === null) return false;
+
+  const position = await prisma.position.findUnique({
+    where: { dealId_membershipId: { dealId, membershipId } },
+    include: { deal: { include: { positions: true } } },
+  });
+  if (!position) return false;
+  if (position.takenAtStep !== currentStep) return false;
+
+  await prisma.position.delete({ where: { id: position.id } });
+
+  // Si l'affaire avait été fermée par le remplissage complet, la part
+  // libérée la rend à nouveau souscriptible.
+  const max = maxSubscribers(
+    position.deal.targetAmountCents,
+    position.deal.partPerSubscriberCents
+  );
+  if (
+    position.deal.status === "CLOSED" &&
+    position.deal.positions.length - 1 < max
+  ) {
+    await prisma.deal.update({
+      where: { id: position.deal.id },
+      data: { status: "OPEN" },
+    });
+  }
+
+  await unlockPlayerStep(membershipId, currentStep);
+  return true;
+}

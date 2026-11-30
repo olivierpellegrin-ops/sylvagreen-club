@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
-import { currentStepOf, requirePlayer } from "@/lib/player";
+import { currentStepOf, playerStepOf, requirePlayer } from "@/lib/player";
+import { stepStatusOf } from "@/lib/orders";
 import { euros } from "@/lib/format";
 import {
   gainsEncaissesCents,
@@ -8,32 +9,51 @@ import {
 
 import Chrono from "@/components/player/Chrono";
 import DealCard from "@/components/player/DealCard";
+import Panier from "@/components/player/Panier";
 import PlayerShell from "@/components/player/PlayerShell";
 import StepBand from "@/components/player/StepBand";
 
 // Écran FO-1 (maquette) : catalogue des affaires de l'étape courante.
-// Brique S5 : les KPIs sont calculés par le moteur de simulation —
-// trésorerie depuis le journal de trésorerie, gains encaissés (flux
-// versés) et gains potentiels (positions actives valorisées sur les
-// échéanciers transformés par les événements révélés).
+// Brique S6 : le panier de l'étape et le bouton unique du bandeau
+// sont actifs — prise et retrait de position, confirmation (« prêt »
+// pour la barrière du club), « Je passe », édition après validation.
+
+const TYPE_LABELS: Record<string, string> = {
+  CREDIT_BAIL: "Crédit-bail",
+  CAPITAL: "Capital",
+  PRET_PARTICIPATIF: "Prêt participatif",
+};
 
 export default async function CataloguePage() {
   const { user, membership } = await requirePlayer();
 
   const currentStep = currentStepOf(membership);
+  const stepStatus = stepStatusOf(
+    membership.session.sessionSteps,
+    currentStep
+  );
+  const stepFrozen = stepStatus !== null && stepStatus !== "OPEN";
+  const stepOpen = stepStatus === "OPEN";
 
-  const playerStep =
+  const playerStep = await playerStepOf(membership.id, currentStep);
+
+  // Panier : positions prises au jalon courant, éditables tant que
+  // le jalon est ouvert.
+  const panier =
     currentStep === null
-      ? null
-      : await prisma.playerStep.findUnique({
-          where: {
-            membershipId_step: { membershipId: membership.id, step: currentStep },
-          },
+      ? []
+      : await prisma.position.findMany({
+          where: { membershipId: membership.id, takenAtStep: currentStep },
+          include: { deal: true },
+          orderBy: { confirmedAt: "asc" },
         });
 
-  const positionsCount = await prisma.position.count({
+  // Marque des cartes : affaires déjà souscrites par le joueur.
+  const taken = await prisma.position.findMany({
     where: { membershipId: membership.id },
+    select: { dealId: true },
   });
+  const takenDealIds = new Set(taken.map((position) => position.dealId));
 
   const gainsEncaisses = await gainsEncaissesCents(membership.id);
   const gainsPotentiels = await gainsPotentielsCents(
@@ -77,13 +97,16 @@ export default async function CataloguePage() {
               : "PENDING"
             : playerStep.status
         }
-        positionsCount={positionsCount}
+        positionsCount={panier.length}
+        stepFrozen={stepFrozen}
+        confirmedAt={playerStep?.confirmedAt ?? null}
       />
       <div className="encadre">
-        <b>Une fois validé</b>, le bouton devient « Éditer mes positions » :
-        vous restez libre de modifier votre panier et de reconfirmer. Dès que
-        l&apos;animateur valide l&apos;étape du club, vos positions sont
-        gelées pour le calcul global (brique S6).
+        <b>Constituez votre panier</b> puis validez-le : votre confirmation
+        signale « prêt » à l&apos;animateur (barrière du club). Vous restez
+        libre d&apos;éditer vos positions et de reconfirmer jusqu&apos;à ce
+        que l&apos;animateur valide l&apos;étape du club — vos positions sont
+        alors gelées pour le calcul global.
       </div>
       <div className="fond-top">
         <div className="kpis">
@@ -107,6 +130,15 @@ export default async function CataloguePage() {
         </div>
         {deadline ? <Chrono deadline={deadline} /> : null}
       </div>
+      <Panier
+        positions={panier.map((position) => ({
+          dealId: position.dealId,
+          dealName: position.deal.name,
+          typeLabel: TYPE_LABELS[position.deal.type] ?? position.deal.type,
+          investedCents: position.investedCents,
+        }))}
+        editable={stepOpen}
+      />
       {deals.length === 0 ? (
         <div className="card">
           <p className="muted" style={{ margin: 0 }}>
@@ -114,7 +146,13 @@ export default async function CataloguePage() {
           </p>
         </div>
       ) : (
-        deals.map((deal) => <DealCard key={deal.id} deal={deal} />)
+        deals.map((deal) => (
+          <DealCard
+            key={deal.id}
+            deal={deal}
+            positionTaken={takenDealIds.has(deal.id)}
+          />
+        ))
       )}
     </PlayerShell>
   );

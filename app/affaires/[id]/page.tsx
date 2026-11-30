@@ -1,0 +1,383 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+
+import { removePositionAction } from "@/app/player-actions";
+
+import { prisma } from "@/lib/db";
+import { euros, percent } from "@/lib/format";
+import { maxSubscribers, timelineSegments } from "@/lib/engine/projection";
+import { dealProjection, stepStatusOf } from "@/lib/orders";
+import {
+  currentStepOf,
+  playerStepOf,
+  requirePlayer,
+} from "@/lib/player";
+import { toEngineEntry } from "@/lib/simulation";
+
+import PlayerShell from "@/components/player/PlayerShell";
+import StepBand from "@/components/player/StepBand";
+
+// Écran FO-2 (maquette) : fiche affaire et timeline d'évolution.
+// Le « devis simplifié » du montage (bénéficiaire, équipement,
+// montant, part, TRI) et le ruban de temps de l'affaire — chaque
+// phase proportionnelle à sa durée, les jalons prenant leur statut
+// au fil des étapes, les événements RÉVÉLÉS annotés en clair (les
+// aléas non révélés ne décalent rien à l'écran : maîtrise du
+// suspense). Brique S6 : prise et retrait de position.
+
+const TYPE_LABELS: Record<string, { label: string; badgeClass: string }> = {
+  CREDIT_BAIL: { label: "Crédit-bail", badgeClass: "b-cb" },
+  CAPITAL: { label: "Capital", badgeClass: "b-cap" },
+  PRET_PARTICIPATIF: { label: "Prêt participatif", badgeClass: "b-cap" },
+};
+
+const SEGMENT_LABELS: Record<string, string> = {
+  ACOMPTE: "Acomptes · fabrication",
+  AVANCEMENT: "Avancement",
+  LOYER: "Loyers",
+  VR: "Option de cession",
+  SORTIE: "Sortie",
+  DIVIDENDE: "Dividendes",
+};
+
+const EVENT_LABELS: Record<string, { label: string; badgeClass: string }> = {
+  RETARD: { label: "Aléa retardant", badgeClass: "b-late" },
+  DEFAUT: { label: "Défaut", badgeClass: "b-bad" },
+  SINISTRE: { label: "Sinistre", badgeClass: "b-bad" },
+  SUCCES: { label: "Succès", badgeClass: "b-ok" },
+  SORTIE: { label: "Sortie", badgeClass: "b-ok" },
+};
+
+export default async function DealPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const { user, membership } = await requirePlayer();
+
+  const currentStep = currentStepOf(membership);
+  const duration = membership.session.stepDurationMonths;
+  const stepStatus = stepStatusOf(membership.session.sessionSteps, currentStep);
+  const stepOpen = stepStatus === "OPEN";
+
+  const deal = await prisma.deal.findUnique({
+    where: { id },
+    include: { scheduleEntries: true, events: true, positions: true },
+  });
+  if (!deal || deal.sessionId !== membership.sessionId) {
+    redirect("/");
+  }
+
+  const playerStep = await playerStepOf(membership.id, currentStep);
+  const panierCount =
+    currentStep === null
+      ? 0
+      : await prisma.position.count({
+          where: { membershipId: membership.id, takenAtStep: currentStep },
+        });
+
+  const myPosition =
+    deal.positions.find((position) => position.membershipId === membership.id) ??
+    null;
+  const editable =
+    myPosition !== null &&
+    currentStep !== null &&
+    myPosition.takenAtStep === currentStep &&
+    stepOpen;
+
+  // Ruban de temps : échéancier transformé par les événements révélés.
+  const engineEntries = deal.scheduleEntries.map(toEngineEntry);
+  const revealedEvents = deal.events.filter((event) => event.isRevealed);
+  const revealedEngineEvents = revealedEvents.map((event) => ({
+    anchorMonth: event.anchorMonth,
+    transformation: event.transformation,
+    transformationParam: event.transformationParam,
+    type: event.type,
+  }));
+  const segments = timelineSegments(engineEntries, revealedEngineEvents);
+  const baseSegments = timelineSegments(engineEntries, []);
+
+  // Présent simulé : début de la fenêtre de l'étape courante (après le
+  // dernier jalon, tout l'échéancier est réalisé).
+  const nowMonth =
+    currentStep === null ? Number.MAX_SAFE_INTEGER : currentStep * duration;
+
+  const acomptes = segments.find((segment) => segment.phase === "ACOMPTE");
+  const baseLoyers = baseSegments.find((segment) => segment.phase === "LOYER");
+  const loyers = segments.find((segment) => segment.phase === "LOYER");
+  const miseEnServiceMonth = loyers?.startMonth ?? null;
+  const delayed =
+    loyers !== undefined &&
+    baseLoyers !== undefined &&
+    loyers.startMonth > baseLoyers.startMonth;
+  const sortieSegment =
+    segments.find((segment) => segment.phase === "VR") ??
+    segments.find((segment) => segment.phase === "SORTIE") ??
+    null;
+  const sortieMonth = sortieSegment ? sortieSegment.endMonth - 1 : null;
+
+  // Projection du joueur sur cette affaire au jalon courant (part
+  // fixe, spec §3.3) : elle détermine aussi la fenêtre de
+  // souscription — les acomptes échus ne sont plus souscriptibles.
+  const projection =
+    currentStep === null
+      ? null
+      : dealProjection(
+          deal,
+          deal.scheduleEntries,
+          deal.events,
+          duration,
+          currentStep
+        );
+  const subscribable =
+    deal.status === "OPEN" &&
+    projection !== null &&
+    projection.summary.subscriptionCents > 0 &&
+    deal.appearAtStep <= (currentStep ?? 0) &&
+    stepOpen &&
+    myPosition === null;
+
+  const subscribers = deal.positions.length;
+  const maxSubs = maxSubscribers(
+    deal.targetAmountCents,
+    deal.partPerSubscriberCents
+  );
+  const ratio = Math.min(100, Math.round((subscribers / maxSubs) * 100));
+
+  const type = TYPE_LABELS[deal.type] ?? {
+    label: deal.type,
+    badgeClass: "b-cap",
+  };
+  const subtitle =
+    currentStep === null
+      ? membership.session.name
+      : `Étape ${currentStep + 1}/5 · ${membership.session.name}`;
+  const canAnimate = user.role === "ANIMATOR" || user.role === "ADMIN";
+
+  return (
+    <PlayerShell
+      active="catalogue"
+      userName={user.name ?? ""}
+      subtitle={subtitle}
+      canAnimate={canAnimate}
+    >
+      <StepBand
+        steps={membership.session.sessionSteps}
+        currentStep={currentStep}
+        playerStatus={
+          playerStep === null
+            ? currentStep === null
+              ? null
+              : "PENDING"
+            : playerStep.status
+        }
+        positionsCount={panierCount}
+        stepFrozen={stepStatus !== null && stepStatus !== "OPEN"}
+        confirmedAt={playerStep?.confirmedAt ?? null}
+      />
+
+      <div className="fiche-head">
+        <div className="note">{deal.credibilityNote}</div>
+        <div>
+          <div className="t">
+            {deal.name}
+            <span className={`badge ${type.badgeClass}`}>{type.label}</span>
+            {deal.isCoupDeCoeur ? (
+              <span className="badge b-coup">★ Coup de cœur</span>
+            ) : null}
+          </div>
+          <div className="s">
+            TRI visé {percent(deal.expectedTriPercent)} · risque{" "}
+            {deal.riskProfile} · durée {deal.durationMonths} mois · places{" "}
+            {subscribers}/{maxSubs} souscrites
+          </div>
+        </div>
+        <div className="fiche-cta">
+          {subscribable ? (
+            <Link className="pbtn" href={`/affaires/${deal.id}/ordre`}>
+              Prendre position
+            </Link>
+          ) : myPosition !== null ? (
+            <span className="deal-taken">✓ Position prise</span>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="grid2">
+        <div className="card">
+          <h3 className="card-t">Le bénéficiaire</h3>
+          <dl className="kv">
+            <dt>Bénéficiaire</dt>
+            <dd>{deal.beneficiary}</dd>
+            <dt>Activité</dt>
+            <dd>{deal.activityDescription}</dd>
+            <dt>Note de crédibilité</dt>
+            <dd>
+              {deal.credibilityNote}/20 · risque {deal.riskProfile}
+            </dd>
+            <dt>Objet de l&apos;affaire</dt>
+            <dd>{deal.assetDescription}</dd>
+          </dl>
+        </div>
+        <div className="card">
+          <h3 className="card-t">Le montage proposé</h3>
+          <dl className="kv">
+            <dt>Montant souscrit</dt>
+            <dd>
+              {euros(deal.targetAmountCents)}{" "}
+              {deal.type === "CREDIT_BAIL"
+                ? "(acompte du montage)"
+                : deal.type === "CAPITAL"
+                  ? "(montant de la levée)"
+                  : ""}
+            </dd>
+            <dt>Part par souscripteur</dt>
+            <dd>{euros(deal.partPerSubscriberCents)}</dd>
+            <dt>Places offertes</dt>
+            <dd>
+              {maxSubs} souscripteurs ({percent(100 / maxSubs)} de
+              l&apos;acompte par part)
+            </dd>
+            <dt>Souscription</dt>
+            <dd>
+              <span className="jauge" style={{ display: "inline-block", width: "160px", verticalAlign: "middle", marginRight: "8px" }}>
+                <i style={{ width: `${ratio}%` }} />
+              </span>
+              {subscribers}/{maxSubs}
+            </dd>
+          </dl>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3 className="card-t">
+          Timeline de l&apos;affaire — où elle en est (mois simulés)
+        </h3>
+        {segments.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            Échéancier non encore publié pour cette affaire.
+          </p>
+        ) : (
+          <>
+            <div className="tl-bar">
+              {segments.map((segment) => (
+                <div
+                  key={segment.phase}
+                  className={`seg ph-${segment.phase}`}
+                  style={{ width: `${segment.sharePercent}%` }}
+                  title={`${SEGMENT_LABELS[segment.phase]} · mois ${segment.startMonth} à ${segment.endMonth - 1}`}
+                >
+                  {SEGMENT_LABELS[segment.phase]}
+                  {segment.phase === "LOYER" ? ` (${segment.entryCount})` : ""}
+                </div>
+              ))}
+            </div>
+            <div className="tl-jal">
+              {acomptes ? (
+                <span>
+                  <b>Mois {acomptes.startMonth}</b> acomptes 30/20/20/20/10{" "}
+                  <span
+                    className={
+                      acomptes.endMonth <= nowMonth
+                        ? "st ok"
+                        : acomptes.startMonth <= nowMonth
+                          ? "st late"
+                          : "st todo"
+                    }
+                  >
+                    {acomptes.endMonth <= nowMonth
+                      ? "versés"
+                      : acomptes.startMonth <= nowMonth
+                        ? "en cours"
+                        : "à venir"}
+                  </span>
+                </span>
+              ) : null}
+              {miseEnServiceMonth !== null ? (
+                <span>
+                  <b>Mois {miseEnServiceMonth}</b> mise en service{" "}
+                  <span
+                    className={
+                      miseEnServiceMonth <= nowMonth
+                        ? "st ok"
+                        : delayed
+                          ? "st late"
+                          : "st todo"
+                    }
+                  >
+                    {miseEnServiceMonth <= nowMonth
+                      ? "réalisée"
+                      : delayed
+                        ? "retardée"
+                        : "à venir"}
+                  </span>
+                </span>
+              ) : null}
+              {sortieMonth !== null ? (
+                <span>
+                  <b>Mois {sortieMonth}</b>{" "}
+                  {deal.type === "CAPITAL"
+                    ? "sortie de participation"
+                    : "option de cession (VR)"}{" "}
+                  <span className={sortieMonth <= nowMonth ? "st ok" : "st todo"}>
+                    {sortieMonth <= nowMonth ? "réalisée" : "à venir"}
+                  </span>
+                </span>
+              ) : null}
+            </div>
+          </>
+        )}
+      </div>
+
+      {revealedEvents.map((event) => {
+        const marker = EVENT_LABELS[event.type] ?? {
+          label: "Événement",
+          badgeClass: "b-late",
+        };
+        return (
+          <div key={event.id} className="encadre">
+            <b>Événement :</b> {event.label}{" "}
+            <span className={`badge ${marker.badgeClass}`}>{marker.label}</span>
+          </div>
+        );
+      })}
+
+      {myPosition !== null ? (
+        <div className="card">
+          <h3 className="card-t">Ma position</h3>
+          <dl className="kv">
+            <dt>Engagement</dt>
+            <dd>{euros(myPosition.investedCents)}</dd>
+            <dt>Prise à l&apos;étape</dt>
+            <dd>T{myPosition.takenAtStep}</dd>
+            <dt>Statut</dt>
+            <dd>{myPosition.status}</dd>
+          </dl>
+          {editable ? (
+            <form action={removePositionAction}>
+              <input type="hidden" name="dealId" value={deal.id} />
+              <button type="submit" className="pbtn ghost tiny">
+                Retirer ma position du panier
+              </button>
+            </form>
+          ) : (
+            <p className="muted small" style={{ marginBottom: 0 }}>
+              Position engagée : elle est versée au calcul global quand
+              l&apos;animateur valide l&apos;étape du club.
+            </p>
+          )}
+        </div>
+      ) : deal.status === "OPEN" &&
+        projection !== null &&
+        projection.summary.subscriptionCents <= 0 &&
+        deal.appearAtStep <= (currentStep ?? 0) ? (
+        <div className="encadre">
+          Les acomptes de cette affaire sont déjà engagés : elle n&apos;est
+          plus souscriptible. Elle reste visible pour le suivi des
+          positions déjà prises.
+        </div>
+      ) : null}
+    </PlayerShell>
+  );
+}
