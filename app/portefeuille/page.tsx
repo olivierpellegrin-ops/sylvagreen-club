@@ -5,7 +5,8 @@ import { euros, percent } from "@/lib/format";
 import { positionFlows } from "@/lib/engine/flows";
 import { applyEvents } from "@/lib/engine/transform";
 import { timelineSegments } from "@/lib/engine/projection";
-import { staircaseValues } from "@/lib/engine/staircase";
+import { portfolioBars } from "@/lib/engine/staircase";
+import type { PortfolioBar } from "@/lib/engine/staircase";
 import type { EngineFlow } from "@/lib/engine/types";
 import { stepStatusOf } from "@/lib/orders";
 import { currentStepOf, playerStepOf, requirePlayer } from "@/lib/player";
@@ -23,16 +24,17 @@ import StepBand from "@/components/player/StepBand";
 // Écran FO-4 (maquette) : portefeuille et gains du joueur. Brique S7
 // (spec §4.1) : positions en blocs compacts (grille x3, défilement
 // vertical au-delà de la 2ᵉ ligne, chaque bloc ouvre la fiche
-// affaire), courbe de valeur en escalier (une marche par pas de
-// simulation, marqueurs de souscription, points grisés pour les
-// jalons projetés) et journal de trésorerie. Les gains retombent
-// directement en trésorerie (spec §3.3). Brique S7c (règle actée
-// avec Olivier) : la valeur affichée est la trésorerie + le capital
-// engagé, soit l'enveloppe + les gains encaissés à ce jour — la
-// courbe croît à chaque loyer versé et montre le réinvestissement ;
-// les gains potentiels restent affichés à part (valorisation du
-// classement, spec §4.3). Le journal agrégé par étape, affaire et
-// phase se déroule dans son bloc (écritures mensuelles regroupées).
+// affaire), graphique de valeur et journal de trésorerie. Les gains
+// retombent directement en trésorerie (spec §3.3). Brique S7c
+// (règle actée avec Olivier) : KPI « Valeur totale » = trésorerie +
+// capital engagé (enveloppe + gains encaissés à ce jour), « Gains
+// potentiels » = valorisation du classement (spec §4.3), journal
+// agrégé par étape, affaire et phase. Brique S7d (décision
+// d'Olivier) : le graphique devient un BAR-GRAPHE vertical pleine
+// hauteur — trois barres par jalon (trésorerie, positions, gains
+// potentiels), échelle en kilo-euros ancrée à zéro, plafond = valeur
+// maximale, jalons projetés estompés ; le journal est trié
+// strictement par date simulée décroissante.
 
 const TYPE_LABELS: Record<string, { label: string; badgeClass: string }> = {
   CREDIT_BAIL: { label: "Crédit-bail", badgeClass: "b-cb" },
@@ -84,6 +86,35 @@ const PHASE_ORDER: Record<string, number> = {
   SORTIE: 4,
   DIVIDENDE: 5,
 };
+
+// Séries du bar-graphe (brique S7d, décision d'Olivier : remplacer la
+// courbe en escalier par un bar-graphe vertical pleine hauteur, une
+// série par information : trésorerie, positions, gains potentiels).
+const CHART_SERIES: {
+  key: string;
+  label: string;
+  color: string;
+  value: (bar: PortfolioBar) => number;
+}[] = [
+  {
+    key: "cash",
+    label: "Trésorerie",
+    color: "#1a7a4a",
+    value: (bar) => bar.cashCents,
+  },
+  {
+    key: "engaged",
+    label: "Positions",
+    color: "#b8860b",
+    value: (bar) => bar.engagedCents,
+  },
+  {
+    key: "potential",
+    label: "Gains potentiels",
+    color: "#7ee2ae",
+    value: (bar) => bar.potentialCents,
+  },
+];
 
 // Libellé d'un groupe selon sa phase et son nombre de flux.
 function journalLabel(phase: string, count: number): string {
@@ -216,15 +247,16 @@ export default async function PortefeuillePage() {
     }
   }
 
-  // Journal agrégé : étapes les plus récentes d'abord, puis par
-  // affaire et ordre chronologique des phases.
+  // Journal agrégé (règle S7d d'Olivier) : trié STRICTEMENT par date
+  // simulée, la plus récente en tête — jamais un flux ancien après un
+  // flux récent, quelle que soit l'affaire — puis affaire et phase à
+  // date égale.
   const journalRows = [...journalGroups.values()]
     .sort(
       (a, b) =>
-        b.step - a.step ||
+        b.monthMax - a.monthMax ||
         a.dealName.localeCompare(b.dealName) ||
-        (PHASE_ORDER[a.phase] ?? 9) - (PHASE_ORDER[b.phase] ?? 9) ||
-        a.monthMax - b.monthMax
+        (PHASE_ORDER[a.phase] ?? 9) - (PHASE_ORDER[b.phase] ?? 9)
     )
     .map((group) => ({
       key: `${group.step}|${group.dealName}|${group.phase}`,
@@ -363,7 +395,7 @@ export default async function PortefeuillePage() {
   const lastValidatedStep = steps
     .filter((step) => step.status === "CLOSED")
     .reduce<number | null>((max, step) => (max === null || step.step > max ? step.step : max), null);
-  const points = staircaseValues({
+  const points = portfolioBars({
     initialCashCents: INITIAL_CASH_CENTS,
     stepDurationMonths: duration,
     stepCount: steps.length,
@@ -387,52 +419,33 @@ export default async function PortefeuillePage() {
       : `Étape ${currentStep + 1}/5 · ${membership.session.name}`;
   const canAnimate = user.role === "ANIMATOR" || user.role === "ADMIN";
 
-  // Géométrie de la courbe SVG (repère 720 × 210).
+  // Géométrie du bar-graphe SVG (brique S7d, repère 720 × 320) :
+  // barres ancrées sur l'axe zéro, la valeur maximale des trois
+  // séries calée sur le plafond du conteneur — le graphe occupe
+  // toute la hauteur de son cadre et l'échelle est en kilo-euros.
   const W = 720;
-  const H = 210;
-  const PAD_L = 52;
-  const PAD_R = 10;
-  const PAD_T = 14;
-  const PAD_B = 36;
+  const H = 320;
+  const PAD_L = 46;
+  const PAD_R = 8;
+  const PAD_T = 22;
+  const PAD_B = 40;
   const colW = (W - PAD_L - PAD_R) / Math.max(1, points.length);
-  const allValues = [INITIAL_CASH_CENTS, ...points.map((p) => p.valueCents)];
-  const minV = Math.min(...allValues);
-  const maxV = Math.max(...allValues);
-  const range = Math.max(1, maxV - minV);
+  const seriesMax = Math.max(
+    INITIAL_CASH_CENTS,
+    ...points.map((point) =>
+      Math.max(point.cashCents, point.engagedCents, point.potentialCents)
+    )
+  );
+  const range = Math.max(1, seriesMax);
   const y = (value: number): number =>
-    PAD_T + ((maxV - value) / range) * (H - PAD_T - PAD_B);
-  const xStart = PAD_L + colW * 0.12;
-  const xOf = (step: number): number => PAD_L + colW * (step + 1) - colW * 0.12;
-
-  // Chemins en escalier : une marche par jalon, saut de valeur à la
-  // fin de chaque fenêtre d'étape.
-  let realD = `M ${xStart} ${y(INITIAL_CASH_CENTS)}`;
-  let prevValue = INITIAL_CASH_CENTS;
-  let lastRealX = xStart;
-  let lastRealY = y(INITIAL_CASH_CENTS);
-  let projD = "";
-  for (const point of points) {
-    const px = xOf(point.step);
-    const py = y(point.valueCents);
-    const segment = ` L ${px} ${y(prevValue)} L ${px} ${py}`;
-    if (point.projected) {
-      projD += segment;
-    } else {
-      realD += segment;
-      lastRealX = px;
-      lastRealY = py;
-    }
-    prevValue = point.valueCents;
-  }
-  if (projD !== "" && lastRealX !== xStart) {
-    projD = `M ${lastRealX} ${lastRealY}` + projD;
-  } else if (projD !== "") {
-    projD = `M ${xStart} ${y(INITIAL_CASH_CENTS)}` + projD;
-  }
-  const fillD =
-    realD === `M ${xStart} ${y(INITIAL_CASH_CENTS)}`
-      ? ""
-      : `${realD} L ${lastRealX} ${H - PAD_B} L ${xStart} ${H - PAD_B} Z`;
+    PAD_T + ((seriesMax - value) / range) * (H - PAD_T - PAD_B);
+  // Centre du groupe de barres du jalon.
+  const xOf = (step: number): number => PAD_L + colW * (step + 0.5);
+  const barW = Math.min(24, colW * 0.22);
+  const barGap = 5;
+  const groupW = CHART_SERIES.length * barW + (CHART_SERIES.length - 1) * barGap;
+  // Valeur arrondie en kilo-euros (étiquettes du graphe).
+  const kEuros = (cents: number): number => Math.round(cents / 100_000);
 
   return (
     <PlayerShell
@@ -550,54 +563,106 @@ export default async function PortefeuillePage() {
 
       <div className="grid2">
         <div className="card">
-          <h3 className="card-t">Ma valeur dans le temps (trésorerie + positions)</h3>
+          <h3 className="card-t">Trésorerie, positions et gains par étape</h3>
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "4px 14px",
+              fontSize: 11,
+              color: "#64748b",
+              margin: "0 0 8px",
+            }}
+          >
+            {CHART_SERIES.map((series) => (
+              <span
+                key={series.key}
+                style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
+              >
+                <i
+                  style={{
+                    display: "inline-block",
+                    width: 10,
+                    height: 10,
+                    borderRadius: 2,
+                    background: series.color,
+                  }}
+                />
+                {series.label}
+              </span>
+            ))}
+          </div>
           <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: "block" }}>
-            {[minV, (minV + maxV) / 2, maxV].map((value, index) => (
+            {/* Lignes de référence : plafond (= valeur maximale),
+                mi-hauteur et axe zéro — les barres descendent
+                jusqu'à l'axe. */}
+            {[seriesMax, seriesMax / 2, 0].map((value, index) => (
               <g key={index}>
                 <line
                   x1={PAD_L}
                   y1={y(value)}
                   x2={W - PAD_R}
                   y2={y(value)}
-                  stroke="#e2e8f0"
+                  stroke={value === 0 ? "#94a3b8" : "#e2e8f0"}
                 />
-                <text x={6} y={y(value) + 3} fontSize={9} fill="#94a3b8">
-                  {Math.round(value / 100_000)} k€
+                <text x={4} y={y(value) + 3} fontSize={9} fill="#94a3b8">
+                  {kEuros(value)} k€
                 </text>
               </g>
             ))}
-            {fillD !== "" ? (
-              <path d={fillD} fill="#1a7a4a" opacity={0.08} />
-            ) : null}
-            <path d={realD} fill="none" stroke="#1a7a4a" strokeWidth={3} />
-            {projD !== "" ? (
-              <path
-                d={projD}
-                fill="none"
-                stroke="#94a3b8"
-                strokeWidth={2.5}
-                strokeDasharray="5,4"
-              />
-            ) : null}
-            <circle cx={xStart} cy={y(INITIAL_CASH_CENTS)} r={4} fill="#1a7a4a" />
             {points.map((point) => (
-              <g key={point.step}>
+              <g
+                key={point.step}
+                opacity={point.projected ? 0.45 : 1}
+              >
+                {CHART_SERIES.map((series, index) => {
+                  const value = series.value(point);
+                  const barX =
+                    xOf(point.step) - groupW / 2 + index * (barW + barGap);
+                  const topY = y(value);
+                  return (
+                    <g key={series.key}>
+                      <rect
+                        x={barX}
+                        y={topY}
+                        width={barW}
+                        height={Math.max(0, H - PAD_B - topY)}
+                        fill={series.color}
+                        rx={2}
+                      >
+                        <title>
+                          {`${series.label} · É${point.step + 1}${point.projected ? " (prévu)" : ""} : ${euros(value)}`}
+                        </title>
+                      </rect>
+                      {value > 0 ? (
+                        <text
+                          x={barX + barW / 2}
+                          y={topY - 4}
+                          fontSize={7.5}
+                          fill="#64748b"
+                          textAnchor="middle"
+                        >
+                          {kEuros(value)}k
+                        </text>
+                      ) : null}
+                    </g>
+                  );
+                })}
                 {point.newPositions > 0 ? (
                   <circle
                     cx={xOf(point.step)}
-                    cy={y(point.valueCents)}
-                    r={8}
+                    cy={11}
+                    r={7}
                     fill="none"
                     stroke="#d97706"
+                    strokeWidth={1.5}
                     strokeDasharray="2,2"
-                  />
+                  >
+                    <title>
+                      {`Nouvelle souscription à l'étape É${point.step + 1}`}
+                    </title>
+                  </circle>
                 ) : null}
-                <circle
-                  cx={xOf(point.step)}
-                  cy={y(point.valueCents)}
-                  r={4}
-                  fill={point.projected ? "#94a3b8" : "#1a7a4a"}
-                />
                 <text
                   x={xOf(point.step)}
                   y={H - PAD_B + 14}
@@ -610,23 +675,14 @@ export default async function PortefeuillePage() {
                 </text>
               </g>
             ))}
-            <text
-              x={xStart}
-              y={H - PAD_B + 14}
-              fontSize={9.5}
-              fill="#64748b"
-              textAnchor="middle"
-            >
-              Départ
-            </text>
           </svg>
           <div className="courbe-note">
-            Marches = étapes de simulation. La valeur = trésorerie +
-            capital engagé (enveloppe de départ + gains encaissés à ce
-            jour) : elle croît à chaque loyer versé, les gains
-            retombant en trésorerie réinvestissable. Pointillé orange =
-            nouvelle souscription. Points grisés = projections sur les
-            échéanciers courants (aléas non révélés possibles).
+            Barres = étapes de simulation, échelle en kilo-euros. Vert =
+            trésorerie (réinvestissable), or = capital engagé dans les
+            affaires vivantes, vert clair = gains potentiels restant à
+            percevoir. Pointillé orange en haut = étape de souscription.
+            Étapes estompées = projections sur les échéanciers courants
+            (aléas non révélés possibles).
           </div>
         </div>
 
@@ -660,7 +716,8 @@ export default async function PortefeuillePage() {
             </div>
           )}
           <p className="muted small" style={{ margin: "10px 0 0" }}>
-            Flux regroupés par étape, affaire et phase : une écriture par
+            Flux regroupés par étape, affaire et phase puis triés par
+            date, la plus récente en premier : une écriture par
             événement (« Loyers (4 mois) », « Souscription (3
             acomptes) »), une étape sans loyer versé sur une affaire se
             voit directement. Le journal déroule l&apos;ensemble de la
