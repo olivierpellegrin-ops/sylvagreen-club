@@ -1728,3 +1728,236 @@ h1 {
   border-color: var(--sg-line);
   color: var(--sg-gray);
 }
+
+/* ============================================================
+   S9c — Vue « Affaires » (BO-9) et éditeur d'affaires (BO-10)
+   du backoffice animateur.
+   ============================================================ */
+
+/* Vue Affaires : chips de statut d'une affaire (programmée grise,
+   ouverte verte, scénario en cours orange, close gris soutenu). */
+
+.ds-chip {
+  display: inline-block;
+  border-radius: 99px;
+  padding: 1px 9px;
+  font-size: 10.5px;
+  font-weight: 700;
+  border: 1px solid var(--sg-line);
+  background: #ffffff;
+  color: var(--sg-gray);
+  white-space: nowrap;
+}
+
+.ds-chip.ds-prog {
+  background: #f3f4f6;
+  border-color: var(--sg-line);
+  color: var(--sg-gray);
+}
+
+.ds-chip.ds-open {
+  background: var(--sg-green-light);
+  border-color: var(--sg-green);
+  color: var(--sg-green-dark);
+}
+
+.ds-chip.ds-scen {
+  background: #fef7ec;
+  border-color: var(--sg-orange);
+  color: #8a4a12;
+}
+
+.ds-chip.ds-close {
+  background: #e5e7eb;
+  border-color: #9ca3af;
+  color: #374151;
+}
+
+/* Jauge de souscription dans la table (mini-barre + X/N). */
+
+.jauge-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.jauge-bar {
+  display: inline-block;
+  width: 44px;
+  height: 7px;
+  border-radius: 99px;
+  background: #e5e7eb;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.jauge-bar .jauge-fill {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--sg-green);
+}
+
+/* Cellule scénario : libellé de l'événement + bouton révéler. */
+
+.ev-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.ev-cell form {
+  margin: 0;
+}
+
+.btn.btn-sm {
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Alerte concentration de la section « Risque du club ». */
+
+.concentration-alerte {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--sg-red);
+}
+
+/* Sections sous la table : calendrier d'apparition, risque du
+   club, coup de cœur (disposition BO-9, trois encadrés). */
+
+.bo3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.bo3 .card {
+  margin-bottom: 0;
+}
+
+.bo-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+/* Éditeur d'affaires (BO-10) : carte d'identité et calibrage en
+   deux colonnes, script d'événements en lignes, mini-Gantt. */
+
+.ed-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.ed-grid .card {
+  margin-bottom: 0;
+}
+
+.ed-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ed-row .field {
+  flex: 1 1 110px;
+}
+
+.ed-kv {
+  margin: 12px 0 0;
+  font-size: 13px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+}
+
+.ed-kv dt {
+  color: var(--sg-gray);
+}
+
+.ed-kv dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.ed-form .field input,
+.ed-form .field select,
+.ed-form .field textarea {
+  font: inherit;
+  font-weight: 500;
+  padding: 0.5rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--sg-border);
+  background: #ffffff;
+  color: var(--sg-slate);
+  width: 100%;
+}
+
+.ed-form .field input:focus,
+.ed-form .field select:focus,
+.ed-form .field textarea:focus {
+  outline: 2px solid var(--sg-green);
+  border-color: var(--sg-green);
+}
+
+/* Script d'événements : une ligne par événement E1/E2/E3. */
+
+.ed-ev {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--sg-line);
+}
+
+.ed-ev:last-of-type {
+  border-bottom: none;
+}
+
+.ed-ev-n {
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--sg-green-dark);
+  padding-bottom: 0.6rem;
+}
+
+.ed-ev .field {
+  flex: 0 0 auto;
+  min-width: 86px;
+}
+
+.ed-ev .ed-ev-label {
+  flex: 1 1 240px;
+}
+
+/* Mini-Gantt : la barre de phases réutilise le ruban de la fiche
+   affaire (.tl-bar / .seg.ph-*) ; une échelle de mois l'encadre. */
+
+.ed-gantt-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--sg-gray);
+}
+
+.ed-submit {
+  display: flex;
+  justify-content: flex-end;
+  margin: 4px 0 10px;
+}
+
+@media (max-width: 860px) {
+  .ed-grid {
+    grid-template-columns: 1fr;
+  }
+}
