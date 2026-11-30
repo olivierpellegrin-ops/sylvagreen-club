@@ -207,7 +207,12 @@ export default async function CalendrierPage() {
   ).length;
 
   const contraintes = (
-    <div className="card">
+    // Key explicite : cet élément est passé en prop ReactNode au
+    // composant client BoardCalendrier, qui le rend à côté de la
+    // carte description ; sans key, React DEV signale « Each child
+    // in a list should have a unique key prop » (l'élément sérialisé
+    // venant du serveur n'est pas marqué validé par le runtime JSX).
+    <div className="card" key="contraintes">
       <h2 className="card-t">Contraintes vérifiées en direct</h2>
       <div className="small" style={{ lineHeight: 1.7 }}>
         ✔ {proposables} barre{proposables > 1 ? "s" : ""} démarrant avant T4 ={" "}
