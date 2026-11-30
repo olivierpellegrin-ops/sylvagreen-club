@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 
 import {
+  resetSimulationAction,
   revealEventAction,
   startChronoAction,
   stopChronoAction,
@@ -173,6 +174,29 @@ export default async function AnimationPage() {
           Révéler appliquera la transformation à l&apos;échéancier à la
           prochaine validation d&apos;étape (recalcul du journal) : le moteur
           propose, l&apos;animateur dispose.
+        </p>
+      </section>
+
+      <section className="card">
+        <h2 className="card-t">Réinitialisation de la simulation</h2>
+        <p>
+          Remet la partie à zéro pour rejouer une session de démonstration :
+          jalons <b>T0 → T4 réouverts</b>, trésoreries des joueurs{" "}
+          <b>remises à l&apos;enveloppe de départ</b>, <b>positions et paniers
+          effacés</b>, journal de trésorerie vidé, affaires closes par
+          remplissage <b>rouvertes</b> et événements scénarisés{" "}
+          <b>re-masqués</b> (le chrono est arrêté). Les échéanciers et les
+          affaires du seed ne sont pas modifiés.
+        </p>
+        <form action={resetSimulationAction}>
+          <button className="btn btn-danger" type="submit">
+            Réinitialiser la simulation (retour à T0)
+          </button>
+        </form>
+        <p className="muted small">
+          Utile après une résolution complète (partie terminée) pour tester
+          de nouveau les prises de position et les calculs d&apos;étapes.
+          Action immédiate, sans confirmation.
         </p>
       </section>
     </main>
