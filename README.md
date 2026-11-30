@@ -15,7 +15,9 @@ SylvaGreen Capital). Ce dépôt démarre par le mode simulation.
 | S1 | Socle technique : Next.js + Prisma + CI | en place |
 | S2 | Authentification (code session 6 chiffres, inscription, rôles joueur / animateur) | en place |
 | S3 | Modèles du jeu : affaires, échéanciers, événements, positions, jalons, trésorerie | en place |
-| S4+ | Moteur de simulation (échéanciers, transformations, résolution par pas), catalogue, portefeuille, back office animateur | à venir |
+| S4 | Socle UI joueur : charte maquette, navigation 5 onglets, bandeau d'étapes, KPIs, cartes affaires | en place |
+| S5 | Moteur de simulation : échéanciers par souscripteur, transformations d'événements, résolution par pas rejouable, barrière animateur, chrono | en place |
+| S6+ | Passation d'ordre, portefeuille & gains, guide/documents, back office animateur complet | à venir |
 
 La spécification détaillée et les maquettes sont conservées hors dépôt.
 
@@ -26,7 +28,8 @@ La spécification détaillée et les maquettes sont conservées hors dépôt.
 - Prisma + PostgreSQL 17 (Docker en local)
 - Zod pour la validation des données
 - Mailpit comme bac à sable emails en développement
-- CI GitHub Actions : typecheck + build à chaque push et pull request
+- Vitest pour les tests d'équivalence du moteur (Libsats/BGI)
+- CI GitHub Actions : typecheck + tests moteur + build à chaque push et pull request
 
 ## Modèle de données du jeu (S3)
 

@@ -1,0 +1,245 @@
+import type { Deal, GameEvent, ScheduleEntry } from "@prisma/client";
+
+import { prisma } from "@/lib/db";
+import { positionFlows } from "@/lib/engine/flows";
+import type {
+  EngineDeal,
+  EngineEntry,
+  EngineEvent,
+  EngineFlow,
+  EnginePhase,
+} from "@/lib/engine/types";
+
+// Orchestration du moteur sur la base (brique S5, spec §4.2 couche 3) :
+// résolution par pas à la validation de l'étape par l'animateur
+// (barrière niveau 2), puis résolution automatique jusqu'à l'horizon
+// des 10 ans au dernier jalon (spec §3.2).
+//
+// Principe de rejeu (spec §4.2 : « l'état du jeu est recalculé depuis
+// l'état précédent + les événements : reproductible, auditable,
+// rejouable ») : à chaque validation, le journal de trésorerie est
+// réécrit depuis l'origine de la session avec l'ensemble actuel des
+// positions et des événements révélés. Les sessions sont petites
+// (10-15 joueurs, ~14 affaires), le recalcul complet est trivial.
+
+// Horizon de résolution automatique : 10 ans (120 mois simulés).
+export const HORIZON_MONTHS = 120;
+
+// Enveloppe de départ créditée à l'entrée dans une session (200 000,00 €).
+export const INITIAL_CASH_CENTS = 20_000_000;
+
+function toEngineDeal(
+  deal: Pick<Deal, "id" | "targetAmountCents" | "partPerSubscriberCents" | "appearAtStep">
+): EngineDeal {
+  return {
+    id: deal.id,
+    targetAmountCents: deal.targetAmountCents,
+    partPerSubscriberCents: deal.partPerSubscriberCents,
+    appearAtStep: deal.appearAtStep,
+  };
+}
+
+function toEngineEntry(entry: ScheduleEntry): EngineEntry {
+  return {
+    monthIndex: entry.monthIndex,
+    phase: entry.phase as EnginePhase,
+    amountCents: entry.amountCents,
+    label: entry.label,
+  };
+}
+
+function toEngineEvent(event: GameEvent): EngineEvent {
+  return {
+    anchorMonth: event.anchorMonth,
+    transformation: event.transformation as EngineEvent["transformation"],
+    transformationParam: event.transformationParam,
+    type: event.type as string,
+  };
+}
+
+export interface ResolutionResult {
+  // Jalon validé.
+  step: number;
+  // Nombre d'écritures du journal (journal complet réécrit).
+  transactions: number;
+  // True si la validation porte la résolution jusqu'à l'horizon 10 ans.
+  horizonReached: boolean;
+}
+
+// Valide et calcule l'étape courante de la session (barrière niveau 2 :
+// seul l'appelant animateur décide, cf. app/animation). Écrit le journal
+// de trésorerie de tous les joueurs de la session et met à jour les
+// trésoreries ; atomique, rejouable à l'identique.
+export async function resolveCurrentStep(
+  sessionId: string
+): Promise<ResolutionResult> {
+  const session = await prisma.clubSession.findUnique({
+    where: { id: sessionId },
+    include: {
+      sessionSteps: true,
+      memberships: true,
+      deals: {
+        include: { scheduleEntries: true, events: true, positions: true },
+      },
+    },
+  });
+  if (!session) {
+    throw new Error("Session introuvable.");
+  }
+
+  const openSteps = session.sessionSteps
+    .filter((step) => step.status === "OPEN")
+    .sort((a, b) => a.step - b.step);
+  if (openSteps.length === 0) {
+    throw new Error("Toutes les étapes de la session sont déjà validées.");
+  }
+  const target = openSteps[0];
+  const step = target.step;
+
+  const duration = session.stepDurationMonths;
+  const lastStep = Math.max(...session.sessionSteps.map((s) => s.step));
+  const horizonReached = step >= lastStep;
+  // Fenêtre de calcul : la fenêtre du jalon validé [n × D, (n+1) × D[,
+  // ou l'horizon complet des 10 ans pour le dernier jalon (résolution
+  // automatique finale, spec §3.2).
+  const throughMonth = horizonReached ? HORIZON_MONTHS : (step + 1) * duration;
+
+  // --- Calcul pur : journal recalculé depuis l'origine, avec l'état
+  // actuel des positions et des événements révélés ---
+  interface PendingTransaction {
+    membershipId: string;
+    dealId: string;
+    monthIndex: number;
+    kind: "SUBSCRIPTION" | "FLOW";
+    amountCents: number;
+    label: string;
+  }
+
+  const transactions: PendingTransaction[] = [];
+  const lostDealIds = new Set<string>();
+
+  for (const deal of session.deals) {
+    const engineDeal = toEngineDeal(deal);
+    const entries = deal.scheduleEntries.map(toEngineEntry);
+    const revealedEvents = deal.events
+      .filter((event) => event.isRevealed)
+      .map(toEngineEvent);
+
+    // Affaire soldée par un événement déficitaire révélé (défaut du
+    // bénéficiaire ou sinistre entraînant la clôture) : les positions
+    // seront marquées perdues à l'horizon.
+    const defaulted = revealedEvents.some(
+      (event) =>
+        event.transformation === "CLOSE" &&
+        (event.type === "DEFAUT" || event.type === "SINISTRE")
+    );
+    if (defaulted) {
+      lostDealIds.add(deal.id);
+    }
+
+    for (const position of deal.positions) {
+      const flows: EngineFlow[] = positionFlows(
+        engineDeal,
+        entries,
+        revealedEvents,
+        duration,
+        position.takenAtStep
+      );
+      for (const flow of flows) {
+        if (flow.month >= throughMonth) continue;
+        transactions.push({
+          membershipId: position.membershipId,
+          dealId: deal.id,
+          monthIndex: flow.month,
+          kind: flow.direction < 0 ? "SUBSCRIPTION" : "FLOW",
+          amountCents: flow.direction * flow.amountCents,
+          label: `${deal.name} — ${flow.label}`,
+        });
+      }
+    }
+  }
+
+  // --- Application atomique : journal réécrit, trésoreries et jalon ---
+  await prisma.$transaction(async (tx) => {
+    await tx.cashTransaction.deleteMany({
+      where: { membership: { sessionId: session.id } },
+    });
+    if (transactions.length > 0) {
+      await tx.cashTransaction.createMany({ data: transactions });
+    }
+    for (const membership of session.memberships) {
+      const net = transactions
+        .filter((transaction) => transaction.membershipId === membership.id)
+        .reduce((total, transaction) => total + transaction.amountCents, 0);
+      await tx.membership.update({
+        where: { id: membership.id },
+        data: { cashCents: INITIAL_CASH_CENTS + net },
+      });
+    }
+    await tx.sessionStep.update({
+      where: { id: target.id },
+      data: { status: "CLOSED", validatedAt: new Date() },
+    });
+    if (horizonReached) {
+      for (const deal of session.deals) {
+        for (const position of deal.positions) {
+          await tx.position.update({
+            where: { id: position.id },
+            data: { status: lostDealIds.has(deal.id) ? "LOST" : "CLOSED" },
+          });
+        }
+      }
+    }
+  });
+
+  return { step, transactions: transactions.length, horizonReached };
+}
+
+// Gains encaissés par un joueur : somme des flux versés à ce jour
+// (kind FLOW du journal, hors souscriptions).
+export async function gainsEncaissesCents(membershipId: string): Promise<number> {
+  const aggregate = await prisma.cashTransaction.aggregate({
+    where: { membershipId, kind: "FLOW" },
+    _sum: { amountCents: true },
+  });
+  return aggregate._sum.amountCents ?? 0;
+}
+
+// Gains potentiels d'un joueur : valorisation de ses positions
+// actives — somme des flux nets non encore versés (futurs), calculée
+// sur les échéanciers transformés par les événements révélés.
+export async function gainsPotentielsCents(
+  membershipId: string,
+  currentStep: number | null,
+  stepDurationMonths: number
+): Promise<number> {
+  const positions = await prisma.position.findMany({
+    where: { membershipId, status: "ACTIVE" },
+    include: { deal: { include: { scheduleEntries: true, events: true } } },
+  });
+
+  // Présent simulé : début de la fenêtre de l'étape courante ; après
+  // le dernier jalon, tout est résolu et la valorisation est nulle.
+  const nowMonth = currentStep === null ? HORIZON_MONTHS : currentStep * stepDurationMonths;
+
+  let total = 0;
+  for (const position of positions) {
+    const entries = position.deal.scheduleEntries.map(toEngineEntry);
+    const events = position.deal.events
+      .filter((event) => event.isRevealed)
+      .map(toEngineEvent);
+    const flows = positionFlows(
+      toEngineDeal(position.deal),
+      entries,
+      events,
+      stepDurationMonths,
+      position.takenAtStep
+    );
+    for (const flow of flows) {
+      if (flow.month >= nowMonth) {
+        total += flow.direction * flow.amountCents;
+      }
+    }
+  }
+  return total;
+}

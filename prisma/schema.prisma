@@ -128,6 +128,10 @@ model ClubSession {
   isOpen            Boolean       @default(true)
   // Pas de simulation en mois entre jalons (≈ 12 à 24 mois, paramétrable).
   stepDurationMonths Int          @default(18)
+  // Chrono de pause piloté par l'animateur (brique S5) : échéance en
+  // temps réel affichée en compte à rebours côté joueur ; null = pas
+  // de chrono actif.
+  stepEndsAt        DateTime?
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
   memberships       Membership[]
