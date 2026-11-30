@@ -113,8 +113,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     session({ session, token }) {
       if (session.user) {
         session.user.id = token.sub ?? "";
-        session.user.role = token.role;
-        session.user.sessionId = token.sessionId;
+        // Selon la version d'Auth.js, les champs additionnels du JWT
+        // restent typés unknown : cast explicite.
+        session.user.role = token.role as string;
+        session.user.sessionId = token.sessionId as string;
       }
       return session;
     },
