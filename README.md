@@ -52,7 +52,20 @@ généré localement (voir `docs/SECRETS.md`). Les autres valeurs par défaut
 conviennent au développement local.
 
 L'application démarre sur http://localhost:3000, l'interface Mailpit
-sur http://localhost:8025.
+sur http://localhost:8026.
+
+## Ports locaux dédiés
+
+La stack SylvaGreen Club n'utilise pas les ports standard, déjà occupés
+sur le poste de développement par d'autres environnements (notamment la
+stack Chemins et Fontaines) :
+
+| Service | Port local |
+|---|---|
+| Application Next.js | 3000 |
+| PostgreSQL 17 | 5433 |
+| Mailpit SMTP | 1026 |
+| Mailpit interface web | 8026 |
 
 ## Règles du chantier
 
