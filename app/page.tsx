@@ -132,7 +132,7 @@ export default async function CataloguePage() {
           <div className="kpi">
             <div className="l">Gains potentiels</div>
             <div className="v">{euros(gainsPotentiels)}</div>
-            <div className="d neutral">positions en cours valorisées</div>
+            <div className="d neutral">nets du capital engagé</div>
           </div>
           <div className="kpi">
             <div className="l">Gains encaissés</div>
