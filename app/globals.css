@@ -1642,3 +1642,89 @@ h1 {
   opacity: 0.75;
   margin-top: 4px;
 }
+
+/* ============================================================
+   S9b — Vue « Joueurs » du backoffice (maquette BO-11) :
+   navigation entre vues animateur, chips d'alertes par joueur.
+   ============================================================ */
+
+/* Navigation interne du backoffice animateur : une pastille par
+   vue (Session, Joueurs, puis Affaires, calendrier, éditeur au fil
+   des briques S9). */
+
+.anim-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 18px;
+}
+
+.anim-tabs a {
+  display: inline-block;
+  padding: 6px 16px;
+  border-radius: 99px;
+  border: 1px solid var(--sg-line);
+  background: #ffffff;
+  color: var(--sg-gray);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.anim-tabs a:hover {
+  border-color: var(--sg-green);
+  color: var(--sg-green-dark);
+}
+
+.anim-tabs a.cur {
+  background: var(--sg-green);
+  border-color: var(--sg-green);
+  color: #ffffff;
+}
+
+/* Pastille d'alerte de la vue Joueurs (maquette BO-11) :
+   rouge = urgent (absent, enveloppe presque épuisée), orange = à
+   surveiller (panier non confirmé, enveloppe très peu engagée, zéro
+   coup de cœur), gris = informatif (aucune position). */
+
+.alert-chip {
+  display: inline-block;
+  border-radius: 99px;
+  padding: 1px 9px;
+  font-size: 10.5px;
+  font-weight: 700;
+  border: 1px solid var(--sg-line);
+  white-space: nowrap;
+}
+
+.alert-chip + .alert-chip {
+  margin-left: 4px;
+}
+
+.alert-chip.al-hot {
+  background: #fef2f2;
+  border-color: var(--sg-red);
+  color: var(--sg-red);
+}
+
+.alert-chip.al-mid {
+  background: #fef7ec;
+  border-color: var(--sg-orange);
+  color: #8a4a12;
+}
+
+.alert-chip.al-soft {
+  background: #f3f4f6;
+  border-color: var(--sg-line);
+  color: var(--sg-gray);
+}
+
+/* Statut neutre « je passe / partie terminée » en chip (vue Joueurs
+   et fiche joueur) : la pastille de base reste blanche, le neutre
+   explicite passe sur fond gris clair. */
+
+.sig-chip.sig-off {
+  background: #f3f4f6;
+  border-color: var(--sg-line);
+  color: var(--sg-gray);
+}
