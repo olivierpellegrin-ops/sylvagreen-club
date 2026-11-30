@@ -1,7 +1,14 @@
 // Jeu de données de démonstration local :
 // - une session de club avec le code d'invitation 123456
 // - un compte animateur de démonstration rattaché à cette session
+// - les jalons T0 à T4 de la session
+// - trois affaires de démonstration avec échéanciers et événements
 // Idempotent : relancer npm run db:seed ne duplique rien.
+//
+// NB : les chiffres des affaires de démonstration sont illustratifs,
+// choisis pour être lisibles. Le calibrage exact du modèle Lesbats
+// (acomptes, avancement, loyers, VR) et les tests d'équivalence
+// arrivent avec le moteur (brique M1).
 
 import { PrismaClient } from "@prisma/client";
 
@@ -10,7 +17,68 @@ const prisma = new PrismaClient();
 const CODE = "123456";
 const ANIMATOR_EMAIL = "animateur.demo@sylvagreen.club";
 
+// Acomptes de fabrication : 30/20/20/20/10 % (spec §5.1).
+function acomptes(totalCents) {
+  const parts = [0.3, 0.2, 0.2, 0.2, 0.1];
+  return parts.map((part, index) => ({
+    monthIndex: index,
+    phase: "ACOMPTE",
+    label: "Acompte de fabrication (" + Math.round(part * 100) + " %)",
+    amountCents: Math.round(totalCents * part),
+  }));
+}
+
+// Échéancier de crédit-bail : 5 acomptes, 5 loyers d'avancement,
+// 60 loyers pleins, option de cession (VR ≈ 1 % de la mise).
+function creditBailSchedule(acompteCents, avancementCents, loyerCents, vrCents) {
+  const entries = acomptes(acompteCents);
+  for (let month = 5; month < 10; month++) {
+    entries.push({
+      monthIndex: month,
+      phase: "AVANCEMENT",
+      label: "Loyer d'avancement sur encours débloqué",
+      amountCents: avancementCents,
+    });
+  }
+  for (let index = 0; index < 60; index++) {
+    entries.push({
+      monthIndex: 10 + index,
+      phase: "LOYER",
+      label: "Loyer plein",
+      amountCents: loyerCents,
+    });
+  }
+  entries.push({
+    monthIndex: 70,
+    phase: "VR",
+    label: "Option de cession (VR ≈ 1 % de la mise)",
+    amountCents: vrCents,
+  });
+  return entries;
+}
+
+async function upsertDeal(sessionId, identity, schedule, events) {
+  let deal = await prisma.deal.findFirst({
+    where: { sessionId, name: identity.name },
+  });
+  if (!deal) {
+    deal = await prisma.deal.create({ data: { ...identity, sessionId } });
+    await prisma.scheduleEntry.createMany({
+      data: schedule.map((entry) => ({ ...entry, dealId: deal.id })),
+    });
+    for (const event of events) {
+      await prisma.gameEvent.create({ data: { ...event, dealId: deal.id } });
+    }
+    console.log(
+      "Affaire créée : " + identity.name + " (" + schedule.length + " échéances)"
+    );
+  } else {
+    console.log("Affaire déjà présente : " + identity.name);
+  }
+}
+
 async function main() {
+  // Session de démonstration
   let clubSession = await prisma.clubSession.findUnique({
     where: { invitationCode: CODE },
   });
@@ -23,6 +91,7 @@ async function main() {
     console.log("Session de démonstration déjà présente (code " + CODE + ")");
   }
 
+  // Animateur de démonstration
   let animator = await prisma.user.findUnique({
     where: { email: ANIMATOR_EMAIL },
   });
@@ -50,6 +119,115 @@ async function main() {
     });
     console.log("Animateur de démonstration rattaché à la session.");
   }
+
+  // Jalons T0 à T4 de la session
+  for (let step = 0; step <= 4; step++) {
+    await prisma.sessionStep.upsert({
+      where: { sessionId_step: { sessionId: clubSession.id, step } },
+      create: { sessionId: clubSession.id, step },
+      update: {},
+    });
+  }
+  console.log("Jalons T0 à T4 prêts.");
+
+  // Affaire 1 : crédit-bail coup de cœur (présente dès T0)
+  await upsertDeal(
+    clubSession.id,
+    {
+      name: "Scierie Lesbats - écorceur",
+      beneficiary: "Scierie Lesbats (scierie, Haute-Vienne)",
+      activityDescription:
+        "Scierie familiale spécialisée dans le débitage de chêne pour la menuiserie et la parqueterie, client récurrent du fonds.",
+      assetDescription:
+        "Écorceur neuf intégrant la ligne de préparation, montage et mise en service sur site.",
+      type: "CREDIT_BAIL",
+      isCoupDeCoeur: true,
+      credibilityNote: 18,
+      riskProfile: "A",
+      targetAmountCents: 7200000,
+      partPerSubscriberCents: 720000,
+      expectedTriPercent: 11.8,
+      durationMonths: 70,
+      appearAtStep: 0,
+      status: "OPEN",
+    },
+    creditBailSchedule(7200000, 100000, 265700, 144000),
+    [
+      {
+        anchorMonth: 8,
+        type: "RETARD",
+        label: "Le fournisseur annonce un retard de livraison de l'écorceur.",
+        transformation: "DELAY",
+        transformationParam: 2,
+        isRevealed: false,
+      },
+    ]
+  );
+
+  // Affaire 2 : prise de capital (présente dès T0)
+  await upsertDeal(
+    clubSession.id,
+    {
+      name: "Granulats BGI - relance",
+      beneficiary: "Granulats BGI (granulateur, Gironde)",
+      activityDescription:
+        "Entreprise de production de granulats en relance, avec carnet de commandes reconstitué.",
+      assetDescription:
+        "Relance de l'outil de production et fonds de roulement, liquidité bloquée jusqu'à la sortie.",
+      type: "CAPITAL",
+      isCoupDeCoeur: false,
+      credibilityNote: 16,
+      riskProfile: "B",
+      targetAmountCents: 50000000,
+      partPerSubscriberCents: 5000000,
+      expectedTriPercent: 17.0,
+      durationMonths: 84,
+      appearAtStep: 0,
+      status: "OPEN",
+    },
+    [
+      {
+        monthIndex: 84,
+        phase: "SORTIE",
+        label: "Sortie de la participation au TRI annoncé (17 %)",
+        amountCents: 141310000,
+      },
+    ],
+    [
+      {
+        anchorMonth: 84,
+        type: "SUCCES",
+        label: "Cession de la participation au TRI annoncé.",
+        transformation: "CLOSE",
+        isRevealed: false,
+      },
+    ]
+  );
+
+  // Affaire 3 : crédit-bail programmé à T1 (calendrier d'apparition)
+  await upsertDeal(
+    clubSession.id,
+    {
+      name: "Séchoir DUPUY",
+      beneficiary: "Menuiserie DUPUY (Corrèze)",
+      activityDescription:
+        "Menuiserie en croissance, besoin de séchage maîtrisé pour sécuriser ses approvisionnements.",
+      assetDescription:
+        "Séchoir à bois à haute température, installation et raccordements inclus.",
+      type: "CREDIT_BAIL",
+      isCoupDeCoeur: false,
+      credibilityNote: 15,
+      riskProfile: "B",
+      targetAmountCents: 6000000,
+      partPerSubscriberCents: 600000,
+      expectedTriPercent: 11.5,
+      durationMonths: 70,
+      appearAtStep: 1,
+      status: "PROGRAMMED",
+    },
+    creditBailSchedule(6000000, 90000, 221400, 120000),
+    []
+  );
 }
 
 main()
