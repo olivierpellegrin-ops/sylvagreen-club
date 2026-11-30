@@ -1,6 +1,7 @@
-// Schéma Prisma - brique S1 (socle technique).
-// Les modèles du jeu de simulation (clubs, sessions, affaires, positions)
-// arrivent avec la brique S3. S1 pose uniquement le socle utilisateurs.
+// Schéma Prisma - briques S1 (socle) et S2 (authentification).
+// Les modèles du moteur de simulation (affaires, positions, échéanciers)
+// arrivent en S3+. S2 pose : comptes utilisateurs, sessions de club,
+// adhésions.
 
 generator client {
   provider = "prisma-client-js"
@@ -21,14 +22,44 @@ enum Role {
   ADMIN
 }
 
+// Session d'un club investisseur (une partie). Le code d'invitation à
+// 6 chiffres est fourni par l'animateur aux joueurs.
+model ClubSession {
+  id             String      @id @default(cuid())
+  name           String
+  invitationCode String      @unique
+  isOpen         Boolean     @default(true)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  memberships    Membership[]
+}
+
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
+  id           String      @id @default(cuid())
+  email        String      @unique
   firstName    String
   lastName     String
   phone        String?
-  role         Role     @default(PLAYER)
-  passwordHash String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  role         Role        @default(PLAYER)
+  // Mode simulation : pas de mot de passe (email + code d'invitation).
+  // Le champ est prêt pour le mode réel (authentification renforcée).
+  passwordHash String?
+  consentAt    DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  memberships  Membership[]
+}
+
+// Adhésion d'un compte à une session de club. L'enveloppe de départ
+// (200 000,00 €) est créditée à l'entrée dans la session.
+model Membership {
+  id         String      @id @default(cuid())
+  user       User        @relation(fields: [userId], references: [id])
+  userId     String
+  session    ClubSession @relation(fields: [sessionId], references: [id])
+  sessionId  String
+  cashCents  Int         @default(20000000)
+  joinedAt   DateTime    @default(now())
+
+  @@unique([userId, sessionId])
 }
