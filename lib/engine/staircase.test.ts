@@ -3,9 +3,13 @@ import { describe, expect, it } from "vitest";
 import { staircaseValues } from "./staircase";
 import type { EngineFlow } from "./types";
 
-// Tests de la courbe de valeur en escalier (brique S7, spec §4.1) :
-// le module est pur, les fixtures reprennent la convention du moteur
-// (mois absolus, ACOMPTE = décaissement, flux signés par direction).
+// Tests de la courbe de valeur en escalier (briques S7/S7c, spec
+// §4.1) : le module est pur, les fixtures reprennent la convention du
+// moteur (mois absolus, ACOMPTE = décaissement, flux signés par
+// direction). Sémantique S7c : valeur = enveloppe + gains encaissés
+// à la fin de la fenêtre du jalon (trésorerie + capital engagé) —
+// la souscription ne fait pas baisser la courbe, chaque loyer versé
+// la fait croître.
 
 const D = 18; // pas de simulation par défaut du schéma (18 mois)
 const INITIAL = 20_000_000; // enveloppe de départ : 200 000,00 €
@@ -42,9 +46,9 @@ describe("staircaseValues", () => {
     }
   });
 
-  it("cumule la trésorerie dans les fenêtres et garde le reste en potentiel", () => {
+  it("croît à chaque loyer encaissé : enveloppe + gains versés à ce jour", () => {
     // Position prise à T0 : acompte 72 000 € dans la fenêtre T0, puis
-    // 6 000 € de loyers par fenêtre au-delà.
+    // 6 000 € de loyers versés dans les fenêtres suivantes.
     const flows = [
       flow(0, 7_200_000, -1),
       flow(3, 600_000, 1),
@@ -60,16 +64,13 @@ describe("staircaseValues", () => {
       positions: [{ takenAtStep: 0, flows }],
     });
 
-    // Fin T0 : 200 000 − 72 000 + 6 000 encaissés, 3 × 6 000 potentiels.
-    expect(points[0].valueCents).toBe(
-      INITIAL - 7_200_000 + 600_000 + 3 * 600_000
-    );
-    // Fin T1 : un loyer de plus versé, 2 × 6 000 potentiels.
-    expect(points[1].valueCents).toBe(
-      INITIAL - 7_200_000 + 2 * 600_000 + 2 * 600_000
-    );
-    // Fin T4 : tout est encaissé, plus de potentiel.
-    expect(points[4].valueCents).toBe(INITIAL - 7_200_000 + 4 * 600_000);
+    // Fin T0 : la mise (72 000 €) est engagée, un loyer versé.
+    expect(points[0].valueCents).toBe(INITIAL + 600_000);
+    // Fin T1 : un loyer de plus versé — la courbe croît à chaque
+    // encaissement, les gains futurs ne sont pas pré-comptés.
+    expect(points[1].valueCents).toBe(INITIAL + 2 * 600_000);
+    // Fin T4 : quatre loyers encaissés au total.
+    expect(points[4].valueCents).toBe(INITIAL + 4 * 600_000);
     // Marqueur de souscription posé sur T0 uniquement.
     expect(points[0].newPositions).toBe(1);
     expect(points[1].newPositions).toBe(0);
@@ -91,9 +92,12 @@ describe("staircaseValues", () => {
     // Fin T1 : la position n'existe pas encore.
     expect(points[1].valueCents).toBe(INITIAL);
     expect(points[1].newPositions).toBe(0);
-    // Fin T2 : la souscription est passée dans la fenêtre T2.
-    expect(points[2].valueCents).toBe(INITIAL - 5_000_000 + 8_000_000);
+    // Fin T2 : la souscription (5 000 € décaissés) ne fait pas
+    // baisser la courbe — la mise est engagée, comptée à son coût.
+    expect(points[2].valueCents).toBe(INITIAL);
     expect(points[2].newPositions).toBe(1);
+    // Fin T3 : le flux de sortie est encaissé.
+    expect(points[3].valueCents).toBe(INITIAL + 8_000_000);
   });
 
   it("dernier jalon validé : aucun point projeté (fin de partie)", () => {

@@ -1098,6 +1098,13 @@ h1 {
 /* Journal de trésorerie (extraits FO-4) et historique de fin de
    partie (FO-5) : même table compacte. */
 
+/* S7c : journal agrégé par étape, affaire et phase — il déroule
+   l'ensemble de la partie dans un bloc à hauteur bornée. */
+.journal-wrap {
+  max-height: 380px;
+  overflow-y: auto;
+}
+
 .fin-table {
   width: 100%;
   border-collapse: collapse;

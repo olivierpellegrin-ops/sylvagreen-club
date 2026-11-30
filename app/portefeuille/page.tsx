@@ -10,8 +10,6 @@ import type { EngineFlow } from "@/lib/engine/types";
 import { stepStatusOf } from "@/lib/orders";
 import { currentStepOf, playerStepOf, requirePlayer } from "@/lib/player";
 import {
-  gainsEncaissesCents,
-  gainsPotentielsCents,
   HORIZON_MONTHS,
   INITIAL_CASH_CENTS,
   toEngineDeal,
@@ -28,8 +26,13 @@ import StepBand from "@/components/player/StepBand";
 // affaire), courbe de valeur en escalier (une marche par pas de
 // simulation, marqueurs de souscription, points grisés pour les
 // jalons projetés) et journal de trésorerie. Les gains retombent
-// directement en trésorerie (spec §3.3) : trésorerie + gains
-// potentiels = valeur totale affichée à l'écran et dans le classement.
+// directement en trésorerie (spec §3.3). Brique S7c (règle actée
+// avec Olivier) : la valeur affichée est la trésorerie + le capital
+// engagé, soit l'enveloppe + les gains encaissés à ce jour — la
+// courbe croît à chaque loyer versé et montre le réinvestissement ;
+// les gains potentiels restent affichés à part (valorisation du
+// classement, spec §4.3). Le journal agrégé par étape, affaire et
+// phase se déroule dans son bloc (écritures mensuelles regroupées).
 
 const TYPE_LABELS: Record<string, { label: string; badgeClass: string }> = {
   CREDIT_BAIL: { label: "Crédit-bail", badgeClass: "b-cb" },
@@ -56,6 +59,52 @@ interface PositionBlock {
   gainLabel: string;
 }
 
+// Groupe du journal agrégé (brique S7c) : flux d'une même étape,
+// affaire et phase regroupés en une seule écriture — « Loyers
+// (4 mois) » plutôt que quatre lignes mensuelles, assez compact
+// pour faire défiler l'ensemble du journal, assez fin pour repérer
+// une étape sans loyer versé sur une affaire.
+interface JournalGroup {
+  step: number;
+  // Mois simulé du dernier flux du groupe (date affichée).
+  monthMax: number;
+  dealName: string;
+  phase: string;
+  count: number;
+  // Somme signée des flux du groupe (acomptes négatifs).
+  amountCents: number;
+}
+
+// Ordre chronologique des phases au sein d'une fenêtre d'étape.
+const PHASE_ORDER: Record<string, number> = {
+  ACOMPTE: 0,
+  AVANCEMENT: 1,
+  LOYER: 2,
+  VR: 3,
+  SORTIE: 4,
+  DIVIDENDE: 5,
+};
+
+// Libellé d'un groupe selon sa phase et son nombre de flux.
+function journalLabel(phase: string, count: number): string {
+  switch (phase) {
+    case "ACOMPTE":
+      return count > 1 ? `Souscription (${count} acomptes)` : "Souscription";
+    case "AVANCEMENT":
+      return count > 1
+        ? `Loyers d'avancement (${count})`
+        : "Loyer d'avancement";
+    case "LOYER":
+      return count > 1 ? `Loyers (${count} mois)` : "Loyer";
+    case "VR":
+      return "Option de cession";
+    case "SORTIE":
+      return "Sortie de participation";
+    default:
+      return count > 1 ? `Dividendes (${count})` : "Dividende";
+  }
+}
+
 export default async function PortefeuillePage() {
   const { user, membership } = await requirePlayer();
 
@@ -74,16 +123,6 @@ export default async function PortefeuillePage() {
           where: { membershipId: membership.id, takenAtStep: currentStep },
         });
 
-  const gainsEncaisses = await gainsEncaissesCents(membership.id);
-  const gainsPotentiels = await gainsPotentielsCents(
-    membership.id,
-    currentStep,
-    duration
-  );
-  const valeurTotale = membership.cashCents + gainsPotentiels;
-  const perf =
-    ((valeurTotale - INITIAL_CASH_CENTS) / INITIAL_CASH_CENTS) * 100;
-
   // Toutes les positions du joueur (ouvertes et closes), du plus
   // ancien jalon au plus récent.
   const positions = await prisma.position.findMany({
@@ -92,24 +131,17 @@ export default async function PortefeuillePage() {
     orderBy: [{ takenAtStep: "asc" }, { confirmedAt: "asc" }],
   });
 
-  // Gains encaissés par affaire (journal, flux positifs versés).
-  const gainsParAffaire = await prisma.cashTransaction.groupBy({
-    by: ["dealId"],
-    where: { membershipId: membership.id, kind: "FLOW" },
-    _sum: { amountCents: true },
-  });
-  const encaisseParAffaire = new Map(
-    gainsParAffaire.map((row) => [row.dealId, row._sum.amountCents ?? 0])
-  );
-
   // Présent simulé : début de la fenêtre de l'étape courante (après le
   // dernier jalon, tout l'échéancier est résolu).
   const nowMonth =
     currentStep === null ? HORIZON_MONTHS : currentStep * duration;
 
   // Flux moteur de chaque position (échéanciers transformés par les
-  // événements révélés) : ils alimentent la courbe de valeur et les
-  // gains potentiels par position.
+  // événements révélés) : ils alimentent la courbe de valeur, les KPIs,
+  // les blocs et le journal agrégé. Le journal de trésorerie étant
+  // réécrit depuis l'origine à chaque validation (lib/simulation.ts),
+  // les flux des mois passés redonnent exactement le journal : une
+  // seule source de vérité, une seule requête positions.
   const fluxParPosition = new Map<string, EngineFlow[]>();
   for (const position of positions) {
     fluxParPosition.set(
@@ -125,6 +157,88 @@ export default async function PortefeuillePage() {
       )
     );
   }
+
+  // KPIs et journal recalculés depuis les flux moteur (brique S7c) :
+  // pas de requête supplémentaire, chiffres garantis cohérents avec
+  // la courbe. Gains encaissés = flux versés à ce jour ; gains
+  // potentiels = encaissements restant à percevoir sur les positions
+  // actives (valorisation du classement, spec §4.3).
+  let gainsEncaisses = 0;
+  let gainsPotentiels = 0;
+  // Capital engagé : mises des positions actives, moins les acomptes
+  // pas encore débités de la trésorerie (prises du jalon courant).
+  let capitalEngage = 0;
+  const encaisseParAffaire = new Map<string, number>();
+  const journalGroups = new Map<string, JournalGroup>();
+
+  for (const position of positions) {
+    const flows = fluxParPosition.get(position.id) ?? [];
+    if (position.status === "ACTIVE") {
+      const nonDebite = flows.reduce(
+        (total, flow) =>
+          flow.month >= nowMonth && flow.direction < 0
+            ? total + flow.amountCents
+            : total,
+        0
+      );
+      capitalEngage += position.investedCents - nonDebite;
+    }
+    for (const flow of flows) {
+      if (flow.month >= nowMonth) {
+        if (position.status === "ACTIVE" && flow.direction > 0) {
+          gainsPotentiels += flow.amountCents;
+        }
+        continue;
+      }
+      if (flow.direction > 0) {
+        gainsEncaisses += flow.amountCents;
+        encaisseParAffaire.set(
+          position.dealId,
+          (encaisseParAffaire.get(position.dealId) ?? 0) + flow.amountCents
+        );
+      }
+      const step = Math.floor(flow.month / duration);
+      const key = `${step}|${position.dealId}|${flow.phase}`;
+      const group = journalGroups.get(key) ?? {
+        step,
+        monthMax: flow.month,
+        dealName: position.deal.name,
+        phase: flow.phase,
+        count: 0,
+        amountCents: 0,
+      };
+      group.count += 1;
+      group.amountCents += flow.direction * flow.amountCents;
+      if (flow.month > group.monthMax) {
+        group.monthMax = flow.month;
+      }
+      journalGroups.set(key, group);
+    }
+  }
+
+  // Journal agrégé : étapes les plus récentes d'abord, puis par
+  // affaire et ordre chronologique des phases.
+  const journalRows = [...journalGroups.values()]
+    .sort(
+      (a, b) =>
+        b.step - a.step ||
+        a.dealName.localeCompare(b.dealName) ||
+        (PHASE_ORDER[a.phase] ?? 9) - (PHASE_ORDER[b.phase] ?? 9) ||
+        a.monthMax - b.monthMax
+    )
+    .map((group) => ({
+      key: `${group.step}|${group.dealName}|${group.phase}`,
+      step: group.step,
+      monthMax: group.monthMax,
+      label: `${group.dealName} — ${journalLabel(group.phase, group.count)}`,
+      amountCents: group.amountCents,
+    }));
+
+  // Valeur totale (règle S7c) : trésorerie + capital engagé =
+  // enveloppe de départ + gains encaissés à ce jour.
+  const valeurTotale = membership.cashCents + capitalEngage;
+  const perf =
+    ((valeurTotale - INITIAL_CASH_CENTS) / INITIAL_CASH_CENTS) * 100;
 
   // Blocs compacts : avancement et statut au présent simulé.
   const blocks: PositionBlock[] = positions.map((position) => {
@@ -258,13 +372,6 @@ export default async function PortefeuillePage() {
       takenAtStep: position.takenAtStep,
       flows: fluxParPosition.get(position.id) ?? [],
     })),
-  });
-
-  // Journal de trésorerie : extraits (les 12 derniers flux).
-  const journal = await prisma.cashTransaction.findMany({
-    where: { membershipId: membership.id },
-    orderBy: [{ monthIndex: "desc" }, { createdAt: "desc" }],
-    take: 12,
   });
 
   // Dates simulées : l'horloge de la session part de sa création.
@@ -514,46 +621,51 @@ export default async function PortefeuillePage() {
             </text>
           </svg>
           <div className="courbe-note">
-            Marches = étapes de simulation. Pointillé orange = nouvelle
-            souscription. Les points grisés sont des projections sur les
-            échéanciers courants (événements révélés uniquement) : les aléas
-            non révélés peuvent les modifier.
+            Marches = étapes de simulation. La valeur = trésorerie +
+            capital engagé (enveloppe de départ + gains encaissés à ce
+            jour) : elle croît à chaque loyer versé, les gains
+            retombant en trésorerie réinvestissable. Pointillé orange =
+            nouvelle souscription. Points grisés = projections sur les
+            échéanciers courants (aléas non révélés possibles).
           </div>
         </div>
 
         <div className="card">
-          <h3 className="card-t">Journal de trésorerie (extraits)</h3>
-          {journal.length === 0 ? (
+          <h3 className="card-t">Journal de trésorerie</h3>
+          {journalRows.length === 0 ? (
             <p className="muted" style={{ margin: 0 }}>
               Aucun flux pour l&apos;instant : votre journal se remplit à
               chaque validation d&apos;étape par l&apos;animateur.
             </p>
           ) : (
-            <table className="fin-table">
-              <tbody>
-                {journal.map((entry) => (
-                  <tr key={entry.id}>
-                    <td className="j-date">
-                      É{Math.floor(entry.monthIndex / duration) + 1} ·{" "}
-                      {simDate(entry.monthIndex)}
-                    </td>
-                    <td>{entry.label ?? "Opération"}</td>
-                    <td className="r">
-                      <span className={entry.amountCents >= 0 ? "up" : "down"}>
-                        {entry.amountCents >= 0 ? "+" : "−"}
-                        {euros(Math.abs(entry.amountCents))}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="journal-wrap">
+              <table className="fin-table">
+                <tbody>
+                  {journalRows.map((row) => (
+                    <tr key={row.key}>
+                      <td className="j-date">
+                        É{row.step + 1} · {simDate(row.monthMax)}
+                      </td>
+                      <td>{row.label}</td>
+                      <td className="r">
+                        <span className={row.amountCents >= 0 ? "up" : "down"}>
+                          {row.amountCents >= 0 ? "+" : "−"}
+                          {euros(Math.abs(row.amountCents))}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           <p className="muted small" style={{ margin: "10px 0 0" }}>
-            Flux datés en mois simulés, recalculés depuis l&apos;origine à
-            chaque validation d&apos;étape (reproductible et auditable). Le
-            journal complet et les confirmations d&apos;ordre arriveront dans
-            « Mes documents » avec la brique S8.
+            Flux regroupés par étape, affaire et phase : une écriture par
+            événement (« Loyers (4 mois) », « Souscription (3
+            acomptes) »), une étape sans loyer versé sur une affaire se
+            voit directement. Le journal déroule l&apos;ensemble de la
+            partie ; le détail mensuel et les confirmations d&apos;ordre
+            arriveront dans « Mes documents » avec la brique S8.
           </p>
         </div>
       </div>
