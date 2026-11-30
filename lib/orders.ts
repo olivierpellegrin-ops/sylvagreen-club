@@ -249,6 +249,13 @@ export async function takePosition(
   if (!deal || deal.sessionId !== membership.sessionId) {
     return { ok: false, reason: "Affaire inconnue dans cette session." };
   }
+  if (deal.status === "PROGRAMMED") {
+    return {
+      ok: false,
+      reason:
+        "Cette affaire apparaît au catalogue à une étape ultérieure.",
+    };
+  }
   if (deal.status !== "OPEN") {
     return { ok: false, reason: "Cette affaire n'est plus souscriptible." };
   }

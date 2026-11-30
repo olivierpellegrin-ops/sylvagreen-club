@@ -166,6 +166,7 @@ export default async function CataloguePage() {
             key={deal.id}
             deal={deal}
             positionTaken={takenDealIds.has(deal.id)}
+            isNew={currentStep !== null && deal.appearAtStep === currentStep}
           />
         ))
       )}
