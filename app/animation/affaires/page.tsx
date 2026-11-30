@@ -5,22 +5,24 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { maxSubscribers } from "@/lib/engine/projection";
 
+import BoShell from "@/components/animation/BoShell";
 import BoTabs from "@/components/animation/BoTabs";
 
 import { revealEventAction } from "../actions";
 
-// Vue « Affaires » du backoffice animateur (maquette BO-9, spec §4.3)
-// : toutes les affaires côte à côte — note, coup de cœur, jauge de
-// souscription, statut (programmée/ouverte/close), timeline de
-// scénario avec le bouton « révéler l'événement suivant ». Le moteur
-// propose, l'animateur dispose : les sections du bas donnent le
-// calendrier d'apparition, le risque du club (répartition et
-// concentration) et l'état du coup de cœur.
+// Vue « Affaires » du backoffice animateur (maquette BO-9, spec
+// §4.3), disposition fidèle à la maquette : toutes les affaires
+// côte à côte — nom + coup de cœur surligné, badge de type (vert
+// crédit-bail, bleu capital/participatif), note sur fond sombre,
+// apparition, jauge de souscription, statut en couleur, scénario et
+// bouton « révéler l'événement suivant ». Le moteur propose,
+// l'animateur dispose : les encadrés du bas donnent le calendrier
+// d'apparition, le risque du club et l'état du coup de cœur.
 
-const TYPE_LABELS: Record<string, string> = {
-  CREDIT_BAIL: "Crédit-bail",
-  CAPITAL: "Capital",
-  PRET_PARTICIPATIF: "Participatif",
+const TYPE_BADGES: Record<string, { label: string; cls: string }> = {
+  CREDIT_BAIL: { label: "Crédit-bail", cls: "b-cb" },
+  CAPITAL: { label: "Capital", cls: "b-cap" },
+  PRET_PARTICIPATIF: { label: "Participatif", cls: "b-cap" },
 };
 
 interface LigneAffaire {
@@ -30,10 +32,12 @@ interface LigneAffaire {
   type: string;
   note: number;
   apparition: string;
-  jauge: string;
+  nbSouscriptions: number;
+  capacite: number;
   jaugePct: number | null;
   statut: string;
   statutCls: string;
+  programmee: boolean;
   nextEvent: { id: string; label: string; etape: number } | null;
 }
 
@@ -64,6 +68,10 @@ export default async function AffairesPage() {
   }
 
   const duration = clubSession.stepDurationMonths;
+  const currentStep =
+    clubSession.sessionSteps
+      .filter((step) => step.status === "OPEN")
+      .sort((a, b) => a.step - b.step)[0] ?? null;
 
   const lignes: LigneAffaire[] = clubSession.deals.map((deal) => {
     const nextEvents = deal.events
@@ -81,27 +89,26 @@ export default async function AffairesPage() {
       deal.appearAtStep === 0
         ? "départ"
         : deal.status === "PROGRAMMED"
-          ? `programmée É${deal.appearAtStep + 1}`
+          ? `É${deal.appearAtStep + 1} (programmée)`
           : `É${deal.appearAtStep + 1} (entrante)`;
 
-    // Statut lisible : une affaire avec des événements non révélés
-    // vit un scénario (le suspense appartient à l'animateur) ; une
-    // affaire close qui garde des événements non révélés passe « en
-    // suivi ».
+    // Statut lisible (maquette : texte coloré, sans pastille) : une
+    // affaire avec des événements non révélés vit un scénario ; une
+    // close qui garde des événements non révélés passe « en suivi ».
     let statut: string;
     let statutCls: string;
     if (deal.status === "PROGRAMMED") {
       statut = "programmée";
-      statutCls = "ds-prog";
+      statutCls = "st-neutral";
     } else if (deal.status === "CLOSED") {
       statut = nextEvents.length > 0 ? "close · suivi" : "close";
-      statutCls = "ds-close";
+      statutCls = "st-neutral";
     } else if (nextEvents.length > 0) {
       statut = "scénario en cours";
-      statutCls = "ds-scen";
+      statutCls = "st-scen";
     } else {
       statut = "ouverte";
-      statutCls = "ds-open";
+      statutCls = "st-open";
     }
 
     return {
@@ -111,16 +118,15 @@ export default async function AffairesPage() {
       type: deal.type,
       note: deal.credibilityNote,
       apparition,
-      jauge:
-        deal.status === "PROGRAMMED"
-          ? "—"
-          : `${nbSouscriptions}/${capacite}`,
+      nbSouscriptions,
+      capacite,
       jaugePct:
         deal.status === "PROGRAMMED" || capacite === 0
           ? null
           : Math.round((nbSouscriptions / capacite) * 100),
       statut,
       statutCls,
+      programmee: deal.status === "PROGRAMMED",
       nextEvent: nextEvents[0]
         ? {
             id: nextEvents[0].id,
@@ -133,10 +139,10 @@ export default async function AffairesPage() {
 
   // Affaires vivantes d'abord, closes puis programmées en fin de
   // tableau ; au sein d'un groupe, par note décroissante.
-  const rangStatut = (cls: string) =>
-    cls === "ds-prog" ? 2 : cls === "ds-close" ? 1 : 0;
+  const rangStatut = (ligne: LigneAffaire) =>
+    ligne.programmee ? 2 : ligne.statutCls === "st-neutral" ? 1 : 0;
   lignes.sort((a, b) => {
-    const so = rangStatut(a.statutCls) - rangStatut(b.statutCls);
+    const so = rangStatut(a) - rangStatut(b);
     if (so !== 0) return so;
     if (b.note !== a.note) return b.note - a.note;
     return a.nom.localeCompare(b.nom);
@@ -191,7 +197,7 @@ export default async function AffairesPage() {
           .sort((a, b) => b[1] - a[1])
           .map(([type, count]) => {
             const pct = Math.round((count / totalSouscrit) * 100);
-            return `${pct} % ${(TYPE_LABELS[type] ?? type).toLowerCase()}`;
+            return `${pct} % ${(TYPE_BADGES[type]?.label ?? type).toLowerCase()}`;
           })
           .join(" · ");
   const concentration = [...joueursParAffaire.values()].sort(
@@ -208,168 +214,185 @@ export default async function AffairesPage() {
     : null;
 
   return (
-    <main className="anim-page">
-      <header className="anim-head">
-        <h1>Affaires — {clubSession.name}</h1>
-        <p className="muted">
-          Vue « Affaires » : stock tampon en direct, jauges et
-          scénarios. Le moteur propose, l&apos;animateur dispose.
-        </p>
-      </header>
-      <BoTabs active="affaires" />
+    <main className="anim-page bo-host">
+      <BoShell
+        subtitle={`Vue Affaires — ${
+          currentStep
+            ? `étape ${currentStep.step + 1}/5`
+            : "partie terminée"
+        }`}
+        actions={
+          <Link href="/animation/affaires/editeur" className="bo-btn small">
+            + Nouvelle affaire
+          </Link>
+        }
+      >
+        <BoTabs active="affaires" />
 
-      <section className="card">
-        <h2 className="card-t">
-          Affaires de la session ({lignes.length})
-        </h2>
         {lignes.length === 0 ? (
           <p className="muted" style={{ margin: 0 }}>
-            Aucune affaire au catalogue : l&apos;éditeur d&apos;affaires
-            permet d&apos;en spécifier une avant la session.
+            Aucune affaire au catalogue : le bouton « + Nouvelle affaire »
+            ouvre l&apos;éditeur pour en spécifier une.
           </p>
         ) : (
-          <table className="fin-table">
+          <table className="fin-table bo-table">
             <thead>
               <tr>
                 <th>Affaire</th>
                 <th>Type</th>
                 <th className="r">Note</th>
                 <th>Apparition</th>
-                <th className="r">Jauge</th>
+                <th>Jauge</th>
                 <th>Statut</th>
                 <th>Scénario</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
               {lignes.map((ligne) => (
-                <tr key={ligne.id}>
+                <tr
+                  key={ligne.id}
+                  className={
+                    ligne.isCoupDeCoeur
+                      ? "tr-cc"
+                      : ligne.programmee
+                        ? "tr-prog"
+                        : undefined
+                  }
+                >
                   <td>
                     <Link href={`/affaires/${ligne.id}`}>
-                      {ligne.nom}
-                      {ligne.isCoupDeCoeur ? " ★" : ""}
+                      <b>{ligne.nom}</b>
+                      {ligne.isCoupDeCoeur ? (
+                        <span className="badge b-coup">★ coup de cœur</span>
+                      ) : null}
                     </Link>
                   </td>
-                  <td>{TYPE_LABELS[ligne.type] ?? ligne.type}</td>
-                  <td className="r">
-                    <b>{ligne.note}</b>
-                    <span className="muted"> /20</span>
+                  <td>
+                    <span
+                      className={`badge ${(TYPE_BADGES[ligne.type] ?? { cls: "b-cb" }).cls}`}
+                    >
+                      {(TYPE_BADGES[ligne.type] ?? { label: ligne.type }).label}
+                    </span>
                   </td>
-                  <td>{ligne.apparition}</td>
                   <td className="r">
-                    {ligne.jaugePct !== null && (
-                      <span className="jauge-cell">
-                        <span className="jauge-bar">
-                          <span
-                            className="jauge-fill"
-                            style={{
-                              width: `${Math.min(ligne.jaugePct, 100)}%`,
-                            }}
-                          />
-                        </span>
-                        {ligne.jauge}
-                      </span>
-                    )}
-                    {ligne.jaugePct === null && ligne.jauge}
+                    <span className="b-note">{ligne.note}</span>
                   </td>
                   <td>
-                    <span className={`ds-chip ${ligne.statutCls}`}>
-                      {ligne.statut}
-                    </span>
+                    {ligne.apparition.startsWith("départ") ? (
+                      ligne.apparition
+                    ) : (
+                      <b>{ligne.apparition}</b>
+                    )}
+                  </td>
+                  <td>
+                    {ligne.jaugePct === null ? (
+                      <span className="neutral">—</span>
+                    ) : (
+                      <span className="jauge-cell">
+                        <span
+                          className={`jauge ${ligne.jaugePct >= 100 ? "full" : ""}`}
+                        >
+                          <i style={{ width: `${Math.min(ligne.jaugePct, 100)}%` }}></i>
+                        </span>
+                        {ligne.nbSouscriptions}/{ligne.capacite}
+                      </span>
+                    )}
+                  </td>
+                  <td className={ligne.statutCls}>
+                    {ligne.statutCls === "st-scen" ? <b>{ligne.statut}</b> : ligne.statut}
                   </td>
                   <td>
                     {ligne.nextEvent ? (
-                      <div className="ev-cell">
-                        <span>
-                          É{ligne.nextEvent.etape} : {ligne.nextEvent.label}
-                        </span>
-                        <form
-                          action={revealEventAction.bind(
-                            null,
-                            ligne.nextEvent.id
-                          )}
-                        >
-                          <button
-                            type="submit"
-                            className="btn btn-secondary btn-sm"
-                          >
-                            Révéler l&apos;événement suivant
-                          </button>
-                        </form>
-                      </div>
+                      `É${ligne.nextEvent.etape} : ${ligne.nextEvent.label}`
                     ) : (
-                      <span className="muted">nominal</span>
+                      <span className="neutral">nominal</span>
                     )}
+                  </td>
+                  <td>
+                    {ligne.nextEvent ? (
+                      <form
+                        action={revealEventAction.bind(null, ligne.nextEvent.id)}
+                      >
+                        <button type="submit" className="bo-btn ghost small">
+                          Révéler l&apos;événement suivant
+                        </button>
+                      </form>
+                    ) : ligne.programmee ? (
+                      <button
+                        type="button"
+                        className="bo-btn ghost small"
+                        disabled
+                        title="Édition d'une affaire existante : brique suivante."
+                      >
+                        Éditer
+                      </button>
+                    ) : null}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
-      </section>
 
-      <div className="bo3">
-        <section className="card">
-          <h2 className="card-t">Calendrier d&apos;apparition</h2>
-          {lignesCalendrier.length === 0 ? (
-            <p className="muted" style={{ margin: 0 }}>
-              Aucune affaire au catalogue.
-            </p>
-          ) : (
-            <ul className="bo-list">
-              {lignesCalendrier.map((texte) => (
-                <li key={texte}>{texte}</li>
-              ))}
-            </ul>
-          )}
-          <p className="muted small" style={{ margin: "10px 0 0" }}>
-            Paramétrable dans l&apos;éditeur d&apos;affaires (étape
-            d&apos;apparition de chaque affaire).
-          </p>
-        </section>
+        <div className="bo3">
+          <section className="card">
+            <h2 className="card-t">Calendrier d&apos;apparition</h2>
+            <div className="bo-lines">
+              {lignesCalendrier.length === 0 ? (
+                <span className="muted">Aucune affaire au catalogue.</span>
+              ) : (
+                lignesCalendrier.map((texte) => <div key={texte}>{texte}</div>)
+              )}
+              <span className="muted small">
+                Paramétrable par l&apos;étape d&apos;apparition dans
+                l&apos;éditeur d&apos;affaires.
+              </span>
+            </div>
+          </section>
 
-        <section className="card">
-          <h2 className="card-t">Risque du club</h2>
-          {repartition ? (
-            <>
-              <p style={{ margin: "0 0 8px" }}>
-                Répartition des souscriptions : {repartition}
-              </p>
+          <section className="card">
+            <h2 className="card-t">Risque du club</h2>
+            <div className="bo-lines">
+              {repartition ? (
+                <div>Répartition souscrite : {repartition}</div>
+              ) : (
+                <span className="muted">Aucune souscription pour l&apos;instant.</span>
+              )}
               {concentration && concentration.joueurs >= 4 ? (
-                <p className="concentration-alerte">
+                <div className="st warn">
+                  <i></i>
                   Alerte : {concentration.joueurs} joueurs concentrés sur{" "}
                   {concentration.nom}
-                </p>
+                </div>
               ) : concentration ? (
-                <p className="muted" style={{ margin: 0 }}>
+                <div className="muted small">
                   Concentration max : {concentration.joueurs} joueur
-                  {concentration.joueurs > 1 ? "s" : ""} sur{" "}
-                  {concentration.nom}
-                </p>
+                  {concentration.joueurs > 1 ? "s" : ""} sur {concentration.nom}
+                </div>
               ) : null}
-            </>
-          ) : (
-            <p className="muted" style={{ margin: 0 }}>
-              Aucune souscription pour l&apos;instant.
-            </p>
-          )}
-        </section>
+            </div>
+          </section>
 
-        <section className="card">
-          <h2 className="card-t">Coup de cœur</h2>
-          {coupDeCoeur && coupDeCoeurJauge ? (
-            <p style={{ margin: 0 }}>
-              {coupDeCoeur.name} à {coupDeCoeurJauge}
-              {coupDeCoeur.status === "CLOSED"
-                ? " : affaire close, l'annonce est prête pour la projection."
-                : " : si l'affaire close pendant la pause, l'annonce est prête pour la projection."}
-            </p>
-          ) : (
-            <p className="muted" style={{ margin: 0 }}>
-              Aucun coup de cœur désigné pour cette session.
-            </p>
-          )}
-        </section>
-      </div>
+          <section className="card">
+            <h2 className="card-t">Coup de cœur</h2>
+            <div className="bo-lines">
+              {coupDeCoeur && coupDeCoeurJauge ? (
+                <div>
+                  {coupDeCoeur.name} à {coupDeCoeurJauge} :{" "}
+                  {coupDeCoeur.status === "CLOSED"
+                    ? "affaire close, l'annonce est prête pour la projection."
+                    : "si l'affaire close pendant la pause, l'annonce est prête pour la projection."}
+                </div>
+              ) : (
+                <span className="muted">
+                  Aucun coup de cœur désigné pour cette session.
+                </span>
+              )}
+            </div>
+          </section>
+        </div>
+      </BoShell>
     </main>
   );
 }
