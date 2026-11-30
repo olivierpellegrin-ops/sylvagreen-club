@@ -1,4 +1,7 @@
-/* Charte SylvaGreen Club - tokens de base (brique S1). */
+/* Charte SylvaGreen Club - design system complet (briques S1 a S4).
+   S4 : transposition de la maquette HTML "maquettes-jeu-club-investisseurs"
+   (ecran FO-1) : cadre PWA, app-head, app-nav, bandeau d'etapes,
+   KPIs, cartes affaires, badges, jauges. */
 
 :root {
   --sg-green: #1a7a4a;
@@ -11,6 +14,13 @@
   --sg-gold: #b8860b;
   --sg-orange: #c26a1a;
   --sg-red: #b3261e;
+  /* Tokens S4 (maquette) */
+  --sg-mint: #7ee2ae;
+  --sg-nav: #0d4f30;
+  --sg-slate: #111827;
+  --sg-line: #e2e8f0;
+  --sg-gray: #64748b;
+  --sg-panel: #f1f5f9;
 }
 
 * {
@@ -22,14 +32,14 @@ body {
   margin: 0;
   padding: 0;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  background: var(--sg-bg);
+  background: #eef2f6;
   color: var(--sg-ink);
 }
 
-.page {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 3rem 1.25rem;
+h1 {
+  color: var(--sg-green-dark);
+  margin: 0.25rem 0 0.5rem;
+  font-size: 2.2rem;
 }
 
 .hero-kicker {
@@ -41,42 +51,14 @@ body {
   margin: 0;
 }
 
-h1 {
-  color: var(--sg-green-dark);
-  margin: 0.25rem 0 0.5rem;
-  font-size: 2.2rem;
-}
-
 .hero-sub {
   color: var(--sg-muted);
   margin: 0;
 }
 
-.status {
-  margin-top: 2.5rem;
-  background: #ffffff;
-  border: 1px solid var(--sg-border);
-  border-radius: 12px;
-  padding: 1.25rem 1.5rem;
-}
-
-.status h2 {
-  color: var(--sg-green-dark);
-  margin-top: 0;
-  font-size: 1.1rem;
-}
-
-.status ul {
-  padding-left: 1.1rem;
-  margin: 0;
-}
-
-.status li {
-  margin: 0.4rem 0;
-  color: var(--sg-ink);
-}
-
-/* Authentification (brique S2) */
+/* ---------------------------------------------------------------------------
+   Authentification (brique S2) - conservee telle quelle
+   --------------------------------------------------------------------------- */
 
 .auth-layout {
   min-height: 100vh;
@@ -194,39 +176,380 @@ h1 {
   padding-top: 0.75rem;
 }
 
-/* Catalogue (brique S3) */
+/* ---------------------------------------------------------------------------
+   S4 - Cadre application joueur (transposition maquette FO-1)
+   --------------------------------------------------------------------------- */
+
+.app-frame {
+  max-width: 1000px;
+  margin: 28px auto;
+  background: var(--sg-panel);
+  border: 1px solid #d5dde7;
+  border-radius: 18px;
+  box-shadow: 0 10px 40px rgba(15, 23, 42, 0.18);
+  overflow: hidden;
+}
+
+.app-head {
+  background: var(--sg-green-dark);
+  color: #ffffff;
+  padding: 14px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.app-head .logo {
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.app-head .logo span {
+  color: var(--sg-mint);
+}
+
+.app-head .who {
+  font-size: 12px;
+  text-align: right;
+  line-height: 1.4;
+}
+
+.app-nav {
+  display: flex;
+  gap: 2px;
+  background: var(--sg-nav);
+  padding: 0 10px;
+  flex-wrap: wrap;
+}
+
+.app-nav a {
+  color: #a7d9bf;
+  font-size: 12.5px;
+  padding: 9px 14px;
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
+}
+
+.app-nav a:hover {
+  color: #ffffff;
+}
+
+.app-nav a.cur {
+  color: #ffffff;
+  font-weight: 600;
+  border-bottom-color: var(--sg-mint);
+}
+
+.app-body {
+  padding: 18px 20px 26px;
+}
+
+/* Bandeau d'etapes T0 -> T4 + resolution (maquette .stepband) */
+
+.stepband {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--sg-slate);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  color: #e2e8f0;
+  flex-wrap: wrap;
+}
+
+.stepband .sep {
+  color: #334155;
+  font-size: 12px;
+}
+
+.sb {
+  font-size: 11px;
+  padding: 4px 11px;
+  border-radius: 20px;
+  background: #1e293b;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.sb.done {
+  background: var(--sg-green);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.sb.cur {
+  background: #fff7ed;
+  color: #c2410c;
+  font-weight: 700;
+  border: 1.5px solid var(--sg-orange);
+}
+
+.sb.reso {
+  background: #3f2d0a;
+  color: #e9d8a6;
+}
+
+.stepband .me {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.stepband .me small {
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+/* Encadre pedagogique (maquette .encadre) */
+
+.encadre {
+  background: var(--sg-green-light);
+  border-left: 4px solid var(--sg-green);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  margin: 0 0 14px;
+  color: var(--sg-ink);
+}
+
+/* KPIs (maquette .kpis / .kpi) */
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.kpi {
+  background: #ffffff;
+  border: 1px solid var(--sg-line);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.kpi .l {
+  font-size: 11px;
+  color: var(--sg-gray);
+}
+
+.kpi .v {
+  font-size: 19px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.kpi .d {
+  font-size: 11px;
+  margin-top: 2px;
+  color: var(--sg-gray);
+}
+
+.up {
+  color: var(--sg-green);
+}
+
+.neutral {
+  color: var(--sg-gray);
+}
+
+/* Carte affaire du catalogue (maquette .deal) */
+
+.deal {
+  display: grid;
+  grid-template-columns: 56px 1fr 210px 130px;
+  gap: 14px;
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid var(--sg-line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.deal.closed {
+  opacity: 0.55;
+  background: #f8fafc;
+  filter: saturate(0.4);
+}
+
+.deal .note {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  background: var(--sg-slate);
+  color: var(--sg-mint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.deal .t {
+  font-weight: 700;
+  font-size: 13.5px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.deal .s {
+  font-size: 11.5px;
+  color: var(--sg-gray);
+  margin-top: 3px;
+  line-height: 1.45;
+}
+
+.deal .meta {
+  font-size: 11px;
+  color: var(--sg-gray);
+}
+
+.deal .jw {
+  font-size: 10.5px;
+  color: var(--sg-gray);
+  margin-top: 4px;
+}
+
+.deal .deal-closed-label {
+  font-size: 11px;
+  color: var(--sg-gray);
+}
+
+/* Badges (maquette .badge / b-cb / b-cap / b-coup) */
 
 .badge {
   display: inline-block;
-  margin-left: 0.5rem;
-  padding: 0.1rem 0.5rem;
-  border-radius: 999px;
-  font-size: 0.7rem;
-  font-weight: 600;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 20px;
   vertical-align: middle;
 }
 
-.badge-gold {
-  background: var(--sg-gold);
+.b-cb {
+  background: var(--sg-green-light);
+  color: var(--sg-green-dark);
+}
+
+.b-cap {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+.b-coup {
+  background: #fdf3d7;
+  color: var(--sg-gold);
+  border: 1px solid #e9d8a6;
+}
+
+/* Jauge de souscription (maquette .jauge) */
+
+.jauge {
+  background: #eef2f6;
+  border-radius: 20px;
+  height: 9px;
+  overflow: hidden;
+  min-width: 120px;
+}
+
+.jauge i {
+  display: block;
+  height: 100%;
+  border-radius: 20px;
+  background: var(--sg-green);
+}
+
+.jauge.full i {
+  background: var(--sg-green-dark);
+}
+
+/* Boutons joueur (maquette .btn small) */
+
+.pbtn {
+  font: inherit;
+  background: var(--sg-green);
   color: #ffffff;
+  border: 0;
+  border-radius: 9px;
+  padding: 8px 14px;
+  font-weight: 700;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.pbtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pbtn.ghost {
+  background: #ffffff;
+  color: #94a3b8;
+  border: 1.5px solid #334155;
+}
+
+/* Cartes generiques et pages onglets */
+
+.card {
+  background: #ffffff;
+  border: 1px solid var(--sg-line);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+
+.card-t {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--sg-gray);
+  margin: 0 0 10px;
+}
+
+.kv {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 6px 12px;
+  font-size: 13px;
+}
+
+.kv dt {
+  color: var(--sg-gray);
+  margin: 0;
+}
+
+.kv dd {
+  margin: 0;
+  font-weight: 600;
 }
 
 .muted {
   color: var(--sg-muted);
 }
 
-.deal-list {
-  list-style: none;
-  padding-left: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
+/* Responsive (maquette @media 960px) */
 
-.deal-list li {
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--sg-border);
-  border-radius: 8px;
-  background: var(--sg-bg);
-  font-size: 0.9rem;
+@media (max-width: 960px) {
+  .kpis {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .deal {
+    grid-template-columns: 56px 1fr;
+  }
+
+  .deal .deal-actions,
+  .deal .deal-jauge {
+    grid-column: 1 / -1;
+  }
+
+  .kv {
+    grid-template-columns: 1fr;
+  }
 }
