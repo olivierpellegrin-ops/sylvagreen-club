@@ -138,11 +138,15 @@ describe("Lesbats nominal (référence crédit-bail)", () => {
     expect(sum(flows)).toBe(938_600);
   });
 
-  it("place dans la fenêtre T0 [0, 18[ exactement acomptes et avancement", () => {
+  it("fenêtre T0 [0, 18[ : acomptes, avancement et les 8 premiers loyers (18 échéances)", () => {
     const window0 = flowsInWindow(flows, 0, D);
-    expect(window0).toHaveLength(10);
-    expect(window0.every((flow) => flow.phase === "ACOMPTE" || flow.phase === "AVANCEMENT")).toBe(true);
-    expect(sum(window0)).toBe(50_000 - 720_000);
+    // Fabrication ≈ 10 mois (5 acomptes + 5 avancement), puis loyers
+    // dès le mois 10 : T0 encaisse déjà 8 loyers.
+    expect(window0).toHaveLength(18);
+    expect(window0.filter((flow) => flow.phase === "ACOMPTE")).toHaveLength(5);
+    expect(window0.filter((flow) => flow.phase === "AVANCEMENT")).toHaveLength(5);
+    expect(window0.filter((flow) => flow.phase === "LOYER")).toHaveLength(8);
+    expect(sum(window0)).toBe(-720_000 + 50_000 + 8 * 26_570);
     const window1 = flowsInWindow(flows, D, 2 * D);
     expect(window1.every((flow) => flow.phase === "LOYER")).toBe(true);
     expect(window1).toHaveLength(D);
