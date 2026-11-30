@@ -12,9 +12,9 @@ SylvaGreen Capital). Ce dépôt démarre par le mode simulation.
 
 | Brique | Contenu | État |
 |---|---|---|
-| S1 | Socle technique (ce point de départ) : Next.js + Prisma + CI | en cours |
-| S2 | Authentification (inscription, login, rôles joueur / animateur) | à venir |
-| S3 | Modèles du jeu (clubs, sessions, affaires, positions) | à venir |
+| S1 | Socle technique : Next.js + Prisma + CI | en place |
+| S2 | Authentification (code session 6 chiffres, inscription, rôles joueur / animateur) | en place |
+| S3 | Modèles du jeu (affaires, positions, échéanciers) | à venir |
 | S4+ | Moteur de simulation, catalogue, portefeuille, back office animateur | à venir |
 
 La spécification détaillée et les maquettes sont conservées hors dépôt.
@@ -22,6 +22,7 @@ La spécification détaillée et les maquettes sont conservées hors dépôt.
 ## Stack
 
 - Next.js 15 (App Router) + TypeScript strict
+- Auth.js (Authentification Credentials + rôles, sessions JWT)
 - Prisma + PostgreSQL 17 (Docker en local)
 - Zod pour la validation des données
 - Mailpit comme bac à sable emails en développement
@@ -44,6 +45,7 @@ Copy-Item .env.example .env
 npm install
 docker compose up -d
 npm run db:push
+npm run db:seed
 npm run dev
 ```
 
@@ -53,6 +55,19 @@ conviennent au développement local.
 
 L'application démarre sur http://localhost:3500, l'interface Mailpit
 sur http://localhost:8026.
+
+## Jeu de données de démonstration
+
+`npm run db:seed` crée, sans rien dupliquer :
+
+- une session de club « Club Démo SylvaGreen » avec le code
+  d'invitation **123456** ;
+- un compte animateur de démonstration :
+  `animateur.demo@sylvagreen.club` (rôle animateur).
+
+La première connexion avec votre propre email et le code 123456 déroule
+l'inscription joueur (prénom, nom, téléphone facultatif, consentement) et
+crédite l'enveloppe de départ de 200 000,00 €.
 
 ## Ports locaux dédiés
 
