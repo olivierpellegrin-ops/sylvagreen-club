@@ -1,0 +1,34 @@
+// Schéma Prisma - brique S1 (socle technique).
+// Les modèles du jeu de simulation (clubs, sessions, affaires, positions)
+// arrivent avec la brique S3. S1 pose uniquement le socle utilisateurs.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Rôles applicatifs :
+// - PLAYER : investisseur (front office joueur)
+// - ANIMATOR : animateur d'un club investisseur (back office animateur)
+// - ADMIN : administration SylvaGreen (back office national, différé)
+enum Role {
+  PLAYER
+  ANIMATOR
+  ADMIN
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  firstName    String
+  lastName     String
+  phone        String?
+  role         Role     @default(PLAYER)
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}

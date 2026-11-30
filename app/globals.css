@@ -1,0 +1,77 @@
+/* Charte SylvaGreen Club - tokens de base (brique S1). */
+
+:root {
+  --sg-green: #1a7a4a;
+  --sg-green-dark: #0f5733;
+  --sg-green-light: #e8f4ee;
+  --sg-ink: #17251d;
+  --sg-muted: #5d6b62;
+  --sg-bg: #f7faf8;
+  --sg-border: #d8e5dc;
+  --sg-gold: #b8860b;
+  --sg-orange: #c26a1a;
+  --sg-red: #b3261e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--sg-bg);
+  color: var(--sg-ink);
+}
+
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 3rem 1.25rem;
+}
+
+.hero-kicker {
+  color: var(--sg-green);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.8rem;
+  margin: 0;
+}
+
+h1 {
+  color: var(--sg-green-dark);
+  margin: 0.25rem 0 0.5rem;
+  font-size: 2.2rem;
+}
+
+.hero-sub {
+  color: var(--sg-muted);
+  margin: 0;
+}
+
+.status {
+  margin-top: 2.5rem;
+  background: #ffffff;
+  border: 1px solid var(--sg-border);
+  border-radius: 12px;
+  padding: 1.25rem 1.5rem;
+}
+
+.status h2 {
+  color: var(--sg-green-dark);
+  margin-top: 0;
+  font-size: 1.1rem;
+}
+
+.status ul {
+  padding-left: 1.1rem;
+  margin: 0;
+}
+
+.status li {
+  margin: 0.4rem 0;
+  color: var(--sg-ink);
+}

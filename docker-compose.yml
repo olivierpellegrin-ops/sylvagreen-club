@@ -1,0 +1,26 @@
+# Environnement de développement local de SylvaGreen Club.
+# PostgreSQL 17 + Mailpit (bac à sable emails de dev).
+# Démarrage : docker compose up -d
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: sgc-postgres
+    environment:
+      POSTGRES_USER: sgc
+      POSTGRES_PASSWORD: sgc-dev
+      POSTGRES_DB: sylvagreen_club
+    ports:
+      - "5432:5432"
+    volumes:
+      - sgc_pgdata:/var/lib/postgresql/data
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: sgc-mailpit
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  sgc_pgdata:
