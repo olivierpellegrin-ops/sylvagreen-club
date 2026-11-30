@@ -808,7 +808,7 @@ export default async function PortefeuillePage() {
             acomptes) »), une étape sans loyer versé sur une affaire se
             voit directement. Le journal déroule l&apos;ensemble de la
             partie ; le détail mensuel et les confirmations d&apos;ordre
-            arriveront dans « Mes documents » avec la brique S8.
+            sont archivés dans « Mes documents ».
           </p>
         </div>
       </div>
