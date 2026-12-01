@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { euros } from "@/lib/format";
 import {
   dealProjection,
+  debitedSubscriptionCents,
   provisionalAvailableCents,
   stepStatusOf,
 } from "@/lib/orders";
@@ -57,10 +58,15 @@ export default async function OrderPage({
 
   // Garde-fous : toute condition bloquante ramène à la fiche affaire,
   // qui affiche l'état réel (close, programmée, saisie verrouillée,
-  // fenêtre de souscription fermée). Une position déjà prise à
-  // l'étape COURANTE n'est plus bloquante depuis S10g : le joueur
-  // revient MODIFIER son pourcentage ; une position d'une étape
-  // précédente reste engagée (redirection fiche).
+  // fenêtre de souscription fermée). Passe S10l : le joueur peut
+  // - ÉDITER une position prise à l'étape COURANTE (S10g), même si
+  //   l'affaire est close à 100 % : la baisser la rouvre ;
+  // - FINIR une affaire d'une étape PRÉCÉDENTE encore ouverte en
+  //   AUGMENTANT sa position (il ne paie que le complément) ;
+  // - prendre une part neuve sur une affaire ouverte ;
+  // une affaire clôturée de force par l'animateur n'est plus
+  // souscriptible (une position d'une étape précédente y est engagée
+  // définitivement : redirection fiche).
   const ownPosition =
     deal !== null && deal.sessionId === membership.sessionId
       ? deal.positions.find(
@@ -68,16 +74,30 @@ export default async function OrderPage({
         ) ?? null
       : null;
   const editing = ownPosition !== null && ownPosition.takenAtStep === currentStep;
+  const finishing =
+    ownPosition !== null &&
+    currentStep !== null &&
+    ownPosition.takenAtStep < currentStep;
 
   if (
     !deal ||
     deal.sessionId !== membership.sessionId ||
-    deal.status !== "OPEN" ||
+    deal.status === "PROGRAMMED" ||
+    deal.status === "SCENARIO_RUNNING" ||
+    (!editing && deal.status !== "OPEN") ||
+    // Affaire clôturée DE FORCE par l'animateur (fermée sous 100 %) :
+    // aucune édition, les positions gardent leurs droits.
+    (editing &&
+      deal.status === "CLOSED" &&
+      deal.positions.reduce(
+        (sum, position) => sum + position.investedCents,
+        0
+      ) < deal.targetAmountCents) ||
     currentStep === null ||
     !stepOpen ||
     locked ||
     deal.appearAtStep > currentStep ||
-    (ownPosition !== null && !editing)
+    (ownPosition !== null && !editing && !finishing)
   ) {
     if (!deal || deal.sessionId !== membership.sessionId) {
       redirect("/");
@@ -85,24 +105,39 @@ export default async function OrderPage({
     redirect(`/affaires/${id}`);
   }
 
+  // Projection sur le calendrier RÉEL de la position : une finition
+  // d'affaire d'une étape précédente reste ancrée à son jalon de prise
+  // d'origine (mêmes chiffres que le journal) ; une prise neuve ou une
+  // édition projette depuis le jalon courant.
+  const projectionStep = finishing ? ownPosition!.takenAtStep : currentStep;
   const projection = dealProjection(
     deal,
     deal.scheduleEntries,
     deal.events,
     duration,
-    currentStep
+    projectionStep
   );
   if (projection.summary.subscriptionCents <= 0) {
     // Acomptes déjà échus : l'affaire n'est plus souscriptible.
     redirect(`/affaires/${id}`);
   }
 
+  // Enveloppe : trésorerie provisoire (toute souscription encore due
+  // est déjà soustraite), PLUS la part encore ouverte de la position
+  // visée — le joueur ne paie jamais deux fois ce qu'il a déjà versé
+  // (journal, passe S10l) : en finition d'affaire, il ne paie que le
+  // complément.
+  const debited = ownPosition
+    ? await debitedSubscriptionCents(membership.id, deal.id)
+    : 0;
   const available =
     (await provisionalAvailableCents(
       membership.id,
-      membership.cashCents,
-      currentStep
-    )) + (ownPosition?.investedCents ?? 0);
+      membership.cashCents
+    )) +
+    (ownPosition !== null
+      ? Math.max(0, ownPosition.investedCents - debited)
+      : 0);
 
   const panierCount = await prisma.position.count({
     where: { membershipId: membership.id, takenAtStep: currentStep },
@@ -113,8 +148,11 @@ export default async function OrderPage({
   // tranches au-delà sont désactivées. En édition (S10g), la part
   // actuelle du joueur est rendue au cumul restant : il peut la
   // remonter ou la baisser tant que les autres joueurs ne sont pas
-  // empiétés. Une projection par tranche est calculée par le moteur
-  // (mêmes chiffres que le journal, spec §6.4).
+  // empiétés. En finition d'affaire d'une étape précédente (S10l),
+  // seules les tranches SUPÉRIEURES à sa position actuelle sont
+  // ouvertes : une position engagée ne peut que croître. Une
+  // projection par tranche est calculée par le moteur sur le calendrier
+  // réel de la position (mêmes chiffres que le journal, spec §6.4).
   const souscritCents =
     deal.positions.reduce(
       (sum, position) => sum + position.investedCents,
@@ -139,7 +177,7 @@ export default async function OrderPage({
         deal.scheduleEntries,
         deal.events,
         duration,
-        currentStep,
+        projectionStep,
         shareCents
       );
       return {
@@ -148,7 +186,9 @@ export default async function OrderPage({
         encaissementsCents: optionSummary.encaissementsCents,
         gainCents: optionSummary.gainCents,
         lastFlowMonth: optionSummary.lastFlowMonth,
-        disabled: shareCents > remainingCents,
+        disabled:
+          shareCents > remainingCents ||
+          (finishing && currentPct !== null && pct <= currentPct),
       };
     }
   );
@@ -204,6 +244,9 @@ export default async function OrderPage({
           {editing && currentPct !== null
             ? ` · votre position actuelle : ${currentPct} %`
             : ""}
+          {finishing && currentPct !== null
+            ? ` · position engagée à l'étape ${ownPosition!.takenAtStep + 1} (${currentPct} %) : augmentez-la pour finir l'affaire, vous ne payez que le complément`
+            : ""}
         </div>
       </div>
 
@@ -214,6 +257,8 @@ export default async function OrderPage({
         availableCents={available}
         currentPct={currentPct}
         editing={editing}
+        finishing={finishing}
+        alreadyPaidCents={debited}
         bottomLinks={
           <>
             <Link key="retour-catalogue" className="pbtn ghost" href="/">

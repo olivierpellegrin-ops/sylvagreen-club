@@ -66,7 +66,28 @@ export function positionFlows(
     if (month < 0) continue;
 
     const flowStep = Math.floor(month / stepDurationMonths);
-    if (flowStep < takenAtStep) continue;
+
+    // Passe S10l (Olivier 01/12) : un joueur peut revenir à une étape
+    // ultérieure FINIR une affaire non close — sa souscription reste
+    // DUE. Les acomptes échus avant son entrée sont donc rebookés au
+    // mois de son entrée (il paie sa part quand il entre) ; seuls les
+    // ENCAISSEMENTS échus avant l'entrée restent perdus (avancement,
+    // premiers loyers : ils ne lui appartiennent pas).
+    if (flowStep < takenAtStep) {
+      if (entry.phase !== "ACOMPTE") continue;
+      const entryMonth = takenAtStep * stepDurationMonths;
+      flows.push({
+        month: entryMonth,
+        phase: entry.phase,
+        amountCents:
+          deal.targetAmountCents <= 0
+            ? 0
+            : Math.round((entry.amountCents * share) / deal.targetAmountCents),
+        direction: -1,
+        label: entry.label ?? entry.phase,
+      });
+      continue;
+    }
 
     flows.push({
       month,

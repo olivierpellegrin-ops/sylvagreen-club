@@ -47,7 +47,7 @@ export default function Panier({
                 {euros(position.investedCents)} engagés
               </span>
               {editable ? (
-                <form action={removePositionAction}>
+                <form action={removePositionAction} suppressHydrationWarning>
                   <input type="hidden" name="dealId" value={position.dealId} />
                   <button type="submit" className="pbtn ghost tiny">
                     Retirer

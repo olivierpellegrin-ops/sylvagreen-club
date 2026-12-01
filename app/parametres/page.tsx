@@ -168,7 +168,7 @@ export default async function ParametresPage() {
         {PREFERENCE_ROWS.map((row) => (
           <div className="pref-row" key={row.key}>
             <span>{row.label}</span>
-            <form action={togglePreferenceAction}>
+            <form action={togglePreferenceAction} suppressHydrationWarning>
               <input type="hidden" name="key" value={row.key} />
               <button
                 type="submit"

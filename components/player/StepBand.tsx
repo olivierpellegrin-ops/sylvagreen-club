@@ -65,7 +65,7 @@ export default function StepBand({
             <small>
               Validé à {confirmedAt ? timeFormatter.format(confirmedAt) : "—"}
             </small>
-            <form action={unlockStepAction}>
+            <form action={unlockStepAction} suppressHydrationWarning>
               <button type="submit" className="pbtn ghost">
                 Éditer mes positions ({positionsCount})
               </button>
@@ -74,7 +74,7 @@ export default function StepBand({
         ) : playerStatus === "PASSED" ? (
           <>
             <small>étape passée</small>
-            <form action={unlockStepAction}>
+            <form action={unlockStepAction} suppressHydrationWarning>
               <button type="submit" className="pbtn ghost">
                 Reprendre mes positions
               </button>
@@ -82,12 +82,12 @@ export default function StepBand({
           </>
         ) : (
           <>
-            <form action={confirmStepAction}>
+            <form action={confirmStepAction} suppressHydrationWarning>
               <button type="submit" className="pbtn">
                 Valider mes positions ({positionsCount})
               </button>
             </form>
-            <form action={passStepAction}>
+            <form action={passStepAction} suppressHydrationWarning>
               <button type="submit" className="pbtn ghost">
                 Je passe cette étape
               </button>

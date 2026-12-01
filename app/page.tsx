@@ -76,18 +76,14 @@ export default async function CataloguePage() {
     membership.session.stepDurationMonths
   );
 
-  // Trésorerie réelle (passe S10d, retour d'Olivier) : l'enveloppe
-  // MOINS les souscriptions engagées sur les positions du jalon
-  // courant, pas encore débitées par le moteur. Si le joueur a pris
-  // 7 200 € + 50 000 €, il doit voir 142 800 €, pas 200 000 €.
-  const tresoDispo =
-    currentStep === null
-      ? membership.cashCents
-      : await provisionalAvailableCents(
-          membership.id,
-          membership.cashCents,
-          currentStep
-        );
+  // Trésorerie réelle (passe S10d/S10l) : l'enveloppe MOINS toute
+  // souscription encore due (engagée mais pas encore débitée par le
+  // journal). Si le joueur a pris 7 200 € + 50 000 €, il doit voir
+  // 142 800 €, pas 200 000 €.
+  const tresoDispo = await provisionalAvailableCents(
+    membership.id,
+    membership.cashCents
+  );
 
   // Catalogue : affaires apparues à l'étape courante, triées par note.
   const deals = await prisma.deal.findMany({

@@ -197,12 +197,23 @@ describe("Lesbats nominal (référence crédit-bail)", () => {
 });
 
 describe("garde de prise de position", () => {
-  it("un joueur entré à T1 ne paie pas les acomptes de T0", () => {
+  // Passe S10l : la souscription d'un entrant tardif reste due —
+  // les acomptes échus avant son entrée sont rebookés au mois
+  // d'entrée ; seuls les encaissements échus sont perdus.
+  it("un joueur entré à T1 paie ses acomptes à son entrée et ne touche pas les encaissements échus", () => {
     const flows = positionFlows(lesbats, creditBailEntries(), [], D, 1);
-    expect(flows.some((flow) => flow.phase === "ACOMPTE")).toBe(false);
+    const acomptes = flows.filter((flow) => flow.phase === "ACOMPTE");
+    expect(acomptes.length).toBe(5);
+    for (const flow of acomptes) {
+      expect(flow.month).toBe(18);
+      expect(flow.direction).toBe(-1);
+    }
     expect(flows.some((flow) => flow.phase === "AVANCEMENT")).toBe(false);
-    expect(flows[0].month).toBe(18);
-    expect(flows[0].phase).toBe("LOYER");
+    const loyers = flows.filter((flow) => flow.phase === "LOYER");
+    expect(loyers.length).toBeGreaterThan(0);
+    for (const flow of loyers) {
+      expect(flow.month).toBeGreaterThanOrEqual(18);
+    }
   });
 });
 
