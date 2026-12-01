@@ -271,15 +271,25 @@ export async function takePosition(
       reason: "Cette affaire n'est pas encore apparue au catalogue.",
     };
   }
-  if (deal.positions.some((position) => position.membershipId === membershipId)) {
+  // Passe S10g (Olivier 01/12) : tant que le joueur n'a pas validé ses
+  // positions, il peut MODIFIER le pourcentage d'une position déjà
+  // prise à l'étape courante (ex. 40 % → 50 % ou 30 %), sans toucher
+  // aux positions des autres joueurs. Une position prise à une étape
+  // précédente est engagée : non modifiable.
+  const ownPosition =
+    deal.positions.find((position) => position.membershipId === membershipId) ??
+    null;
+  if (ownPosition !== null && ownPosition.takenAtStep !== currentStep) {
     return {
       ok: false,
-      reason: "Vous avez déjà pris position sur cette affaire.",
+      reason:
+        "Cette position est engagée à une étape précédente : elle n'est plus modifiable.",
     };
   }
-  // Cumul des souscriptions en euros (S10a) : la complétion de
-  // l'affaire est un pourcentage du montant cible, plus un nombre de
-  // souscripteurs. Un joueur peut prendre jusqu'à 100 % de l'affaire.
+  // Cumul des souscriptions (S10a) : l'affaire se ferme quand le
+  // montant cible est atteint à 100 %. En édition, la part du joueur
+  // elle-même est retirée du cumul : il peut monter ou descendre
+  // tant que la place des AUTRES joueurs n'est pas empiétée.
   const validPercentage =
     Number.isInteger(percentage) &&
     percentage >= 10 &&
@@ -296,10 +306,11 @@ export async function takePosition(
     (sum, position) => sum + position.investedCents,
     0
   );
+  const othersCents = souscritCents - (ownPosition?.investedCents ?? 0);
   const shareCents = Math.round(
     (deal.targetAmountCents * percentage) / 100
   );
-  const remainingCents = deal.targetAmountCents - souscritCents;
+  const remainingCents = deal.targetAmountCents - othersCents;
   if (shareCents > remainingCents) {
     const remainingPct = Math.max(
       0,
@@ -327,11 +338,15 @@ export async function takePosition(
     };
   }
 
-  const available = await provisionalAvailableCents(
-    membershipId,
-    membership.cashCents,
-    currentStep
-  );
+  // Trésorerie provisoire : en édition, la souscription actuelle de
+  // cette même position est rendue avant de vérifier l'enveloppe (le
+  // joueur remplace son engagement, il ne l'ajoute pas).
+  const available =
+    (await provisionalAvailableCents(
+      membershipId,
+      membership.cashCents,
+      currentStep
+    )) + (ownPosition?.investedCents ?? 0);
   if (available < summary.subscriptionCents) {
     return {
       ok: false,
@@ -339,32 +354,46 @@ export async function takePosition(
     };
   }
 
-  try {
-    await prisma.position.create({
-      data: {
-        dealId: deal.id,
-        membershipId,
-        investedCents: summary.subscriptionCents,
-        takenAtStep: currentStep,
-        confirmedAt: new Date(),
-      },
+  if (ownPosition !== null) {
+    await prisma.position.update({
+      where: { id: ownPosition.id },
+      data: { investedCents: summary.subscriptionCents },
     });
-  } catch {
-    // Violation de l'unicité (deux ordres simultanés sur la même
-    // affaire) : la position existe déjà.
-    return {
-      ok: false,
-      reason: "Vous avez déjà pris position sur cette affaire.",
-    };
+  } else {
+    try {
+      await prisma.position.create({
+        data: {
+          dealId: deal.id,
+          membershipId,
+          investedCents: summary.subscriptionCents,
+          takenAtStep: currentStep,
+          confirmedAt: new Date(),
+        },
+      });
+    } catch {
+      // Violation de l'unicité (deux ordres simultanés sur la même
+      // affaire) : la position existe déjà.
+      return {
+        ok: false,
+        reason: "Vous avez déjà pris position sur cette affaire.",
+      };
+    }
   }
 
   // Cumul des souscriptions (S10a) : l'affaire se ferme quand le
   // montant cible est atteint à 100 % — acompte complet, affaire
-  // close, grisée au catalogue.
-  if (souscritCents + summary.subscriptionCents >= deal.targetAmountCents) {
+  // close, grisée au catalogue. En édition, un pourcentage baissé
+  // peut rouvrir une affaire que le joueur avait lui-même complétée.
+  const newTotalCents = othersCents + summary.subscriptionCents;
+  if (newTotalCents >= deal.targetAmountCents) {
     await prisma.deal.update({
       where: { id: deal.id },
       data: { status: "CLOSED" },
+    });
+  } else if (deal.status === "CLOSED") {
+    await prisma.deal.update({
+      where: { id: deal.id },
+      data: { status: "OPEN" },
     });
   }
 

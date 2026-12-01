@@ -56,8 +56,19 @@ export default async function OrderPage({
   const locked = playerStep !== null && playerStep.status !== "PENDING";
 
   // Garde-fous : toute condition bloquante ramène à la fiche affaire,
-  // qui affiche l'état réel (close, programmée, déjà positionné,
-  // fenêtre de souscription fermée, saisie verrouillée).
+  // qui affiche l'état réel (close, programmée, saisie verrouillée,
+  // fenêtre de souscription fermée). Une position déjà prise à
+  // l'étape COURANTE n'est plus bloquante depuis S10g : le joueur
+  // revient MODIFIER son pourcentage ; une position d'une étape
+  // précédente reste engagée (redirection fiche).
+  const ownPosition =
+    deal !== null && deal.sessionId === membership.sessionId
+      ? deal.positions.find(
+          (position) => position.membershipId === membership.id
+        ) ?? null
+      : null;
+  const editing = ownPosition !== null && ownPosition.takenAtStep === currentStep;
+
   if (
     !deal ||
     deal.sessionId !== membership.sessionId ||
@@ -66,7 +77,7 @@ export default async function OrderPage({
     !stepOpen ||
     locked ||
     deal.appearAtStep > currentStep ||
-    deal.positions.some((position) => position.membershipId === membership.id)
+    (ownPosition !== null && !editing)
   ) {
     if (!deal || deal.sessionId !== membership.sessionId) {
       redirect("/");
@@ -86,11 +97,12 @@ export default async function OrderPage({
     redirect(`/affaires/${id}`);
   }
 
-  const available = await provisionalAvailableCents(
-    membership.id,
-    membership.cashCents,
-    currentStep
-  );
+  const available =
+    (await provisionalAvailableCents(
+      membership.id,
+      membership.cashCents,
+      currentStep
+    )) + (ownPosition?.investedCents ?? 0);
 
   const panierCount = await prisma.position.count({
     where: { membershipId: membership.id, takenAtStep: currentStep },
@@ -98,18 +110,26 @@ export default async function OrderPage({
 
   // Règle S10a : part en pourcentage de l'affaire, par tranches de 10.
   // Cumul des souscriptions existantes → pourcentage restant ; les
-  // tranches au-delà sont désactivées. Une projection par tranche est
-  // calculée par le moteur (mêmes chiffres que le journal, spec §6.4).
-  const souscritCents = deal.positions.reduce(
-    (sum, position) => sum + position.investedCents,
-    0
-  );
+  // tranches au-delà sont désactivées. En édition (S10g), la part
+  // actuelle du joueur est rendue au cumul restant : il peut la
+  // remonter ou la baisser tant que les autres joueurs ne sont pas
+  // empiétés. Une projection par tranche est calculée par le moteur
+  // (mêmes chiffres que le journal, spec §6.4).
+  const souscritCents =
+    deal.positions.reduce(
+      (sum, position) => sum + position.investedCents,
+      0
+    ) - (ownPosition?.investedCents ?? 0);
   const remainingCents = Math.max(0, deal.targetAmountCents - souscritCents);
   const souscritPct =
     deal.targetAmountCents > 0
       ? Math.min(100, Math.round((souscritCents / deal.targetAmountCents) * 100))
       : 0;
   const remainingPct = 100 - souscritPct;
+  const currentPct =
+    ownPosition !== null && deal.targetAmountCents > 0
+      ? Math.round((ownPosition.investedCents / deal.targetAmountCents) * 100)
+      : null;
 
   const options: PartOption[] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(
     (pct) => {
@@ -178,9 +198,12 @@ export default async function OrderPage({
           ) : null}
         </div>
         <div className="s">
-          {type.label} · souscrit à {souscritPct} % · il reste{" "}
-          {remainingPct} % à prendre · tranche de 10 % ={" "}
-          {euros(deal.partPerSubscriberCents)}
+          {type.label} · souscrit à {souscritPct} % par les autres
+          joueurs · il reste {remainingPct} % à prendre · tranche de
+          10 % = {euros(deal.partPerSubscriberCents)}
+          {editing && currentPct !== null
+            ? ` · votre position actuelle : ${currentPct} %`
+            : ""}
         </div>
       </div>
 
@@ -189,6 +212,8 @@ export default async function OrderPage({
         options={options}
         souscriptionLabel={souscriptionLabel}
         availableCents={available}
+        currentPct={currentPct}
+        editing={editing}
         bottomLinks={
           <>
             <Link key="retour-catalogue" className="pbtn ghost" href="/">

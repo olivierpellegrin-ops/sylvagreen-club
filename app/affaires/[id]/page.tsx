@@ -219,6 +219,10 @@ export default async function DealPage({
             <Link className="pbtn" href={`/affaires/${deal.id}/ordre`}>
               Prendre position
             </Link>
+          ) : editable ? (
+            <Link className="pbtn" href={`/affaires/${deal.id}/ordre`}>
+              Modifier ma position
+            </Link>
           ) : myPosition !== null ? (
             <span className="deal-taken">✓ Position prise</span>
           ) : stepOpen && playerLocked ? (
@@ -418,12 +422,17 @@ export default async function DealPage({
               <span className="pos-val">{myPosition.status}</span>
             </div>
             {editable ? (
-              <form action={removePositionAction} className="pos-cta">
-                <input type="hidden" name="dealId" value={deal.id} />
-                <button type="submit" className="pbtn ghost">
-                  Retirer ma position
-                </button>
-              </form>
+              <div className="pos-cta">
+                <Link className="pbtn" href={`/affaires/${deal.id}/ordre`}>
+                  Modifier ma position
+                </Link>
+                <form action={removePositionAction}>
+                  <input type="hidden" name="dealId" value={deal.id} />
+                  <button type="submit" className="pbtn ghost">
+                    Retirer ma position
+                  </button>
+                </form>
+              </div>
             ) : myPosition.takenAtStep === currentStep &&
             stepOpen &&
             playerLocked ? (

@@ -36,17 +36,24 @@ export default function PartChoice({
   souscriptionLabel,
   availableCents,
   bottomLinks,
+  currentPct = null,
+  editing = false,
 }: {
   dealId: string;
   options: PartOption[];
   souscriptionLabel: string;
   availableCents: number;
   bottomLinks?: ReactNode;
+  // Passe S10g : pourcentage de la position déjà prise (mode édition).
+  currentPct?: number | null;
+  editing?: boolean;
 }) {
   const enabled = options.filter((option) => !option.disabled);
-  const [selectedPct, setSelectedPct] = useState<number>(
-    enabled.length > 0 ? enabled[0].pct : 10
-  );
+  // En édition, le pourcentage actuel du joueur est présélectionné.
+  const [selectedPct, setSelectedPct] = useState<number>(() => {
+    if (currentPct !== null) return currentPct;
+    return enabled.length > 0 ? enabled[0].pct : 10;
+  });
   const selected =
     options.find((option) => option.pct === selectedPct) ?? options[0];
 
@@ -60,7 +67,9 @@ export default function PartChoice({
   return (
     <>
       <div className="card">
-        <h3 className="card-t">Ma part de l&apos;acompte</h3>
+        <h3 className="card-t">
+          {editing ? "Modifier ma part" : "Ma part de l&apos;acompte"}
+        </h3>
         <div className="part-pct">
           {options.map((option) => (
             <button
@@ -146,8 +155,14 @@ export default function PartChoice({
         <form action={takePositionAction}>
           <input type="hidden" name="dealId" value={dealId} />
           <input type="hidden" name="percentage" value={selectedPct} />
+          <input
+            type="hidden"
+            name="redirectTo"
+            value={editing ? `/affaires/${dealId}` : "/"}
+          />
           <button type="submit" className="pbtn big" disabled={insufficient}>
-            Confirmer ma position ({selectedPct} %)
+            {editing ? "Modifier ma position" : "Confirmer ma position"} (
+            {selectedPct} %)
           </button>
         </form>
         {bottomLinks}
