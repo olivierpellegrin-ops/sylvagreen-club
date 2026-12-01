@@ -143,8 +143,8 @@ export default async function OrderPage({
   };
   const subtitle =
     currentStep === null
-      ? membership.session.name
-      : `Étape ${currentStep + 1}/5 · ${membership.session.name}`;
+      ? `Partie terminée · mode simulation`
+      : `Étape ${currentStep + 1}/5 · mode simulation`;
   const canAnimate = user.role === "ANIMATOR" || user.role === "ADMIN";
 
   return (

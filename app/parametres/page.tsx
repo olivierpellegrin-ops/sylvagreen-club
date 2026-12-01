@@ -37,8 +37,8 @@ export default async function ParametresPage() {
   const currentStep = currentStepOf(membership);
   const subtitle =
     currentStep === null
-      ? membership.session.name
-      : `Étape ${currentStep + 1}/5 · ${membership.session.name}`;
+      ? `Partie terminée · mode simulation`
+      : `Étape ${currentStep + 1}/5 · mode simulation`;
 
   const account = await prisma.user.findUnique({ where: { id: user.id } });
   const memberships = await prisma.membership.findMany({
