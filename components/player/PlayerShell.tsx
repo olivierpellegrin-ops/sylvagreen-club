@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import AutoRefresh from "@/components/animation/AutoRefresh";
+
 // Cadre applicatif joueur (maquette FO-1) : bandeau SylvaGreen Club,
 // identite du joueur, navigation a cinq onglets, corps de page.
 // Les comptes animateur/administrateur voient un onglet supplementaire
@@ -41,6 +43,13 @@ export default function PlayerShell({
 
   return (
     <div className="app-frame">
+      {/* Passe S10e : le front-office vit pendant la séance —
+          barrière, catalogues, jauges et révélations arrivent sans
+          F5 quand l'animateur agit (polling 10 s ; une vraie couche
+          événementielle — SSE/WebSocket — viendra avec la brique
+          temps réel). L'état client (choix de part FO-3) survit au
+          router.refresh. */}
+      <AutoRefresh intervalMs={10000} />
       <header className="app-head">
         <div className="logo">
           SylvaGreen <span>Club</span>

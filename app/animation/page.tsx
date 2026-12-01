@@ -7,6 +7,7 @@ import { buildClubSignals } from "@/lib/animation";
 import Chrono from "@/components/player/Chrono";
 import BoShell from "@/components/animation/BoShell";
 import BoTabs from "@/components/animation/BoTabs";
+import AutoRefresh from "@/components/animation/AutoRefresh";
 
 import {
   forceEndOfStepAction,
@@ -149,6 +150,10 @@ export default async function AnimationPage() {
 
   return (
     <main className="anim-page bo-host">
+      {/* Passe S10e : la barre de signaux et la matrice des
+          confirmations vivent pendant la pause — les joueurs qui
+          confirment depuis leur appareil apparaissent sans F5. */}
+      <AutoRefresh intervalMs={10000} />
       <BoShell
         subtitle={`Backoffice animateur — ${clubSession.name}`}
         actions={
