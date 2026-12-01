@@ -374,26 +374,31 @@ export default async function DealPage({
 
       {myPosition !== null ? (
         <div className="card">
-          <h3 className="card-t">Ma position</h3>
-          <dl className="kv">
-            <dt>Engagement</dt>
-            <dd>{euros(myPosition.investedCents)}</dd>
-            <dt>Prise à l&apos;étape</dt>
-            <dd>T{myPosition.takenAtStep}</dd>
-            <dt>Statut</dt>
-            <dd>{myPosition.status}</dd>
-          </dl>
-          {editable ? (
-            <form action={removePositionAction}>
-              <input type="hidden" name="dealId" value={deal.id} />
-              <button type="submit" className="pbtn ghost tiny">
-                Retirer ma position du panier
-              </button>
-            </form>
-          ) : myPosition.takenAtStep === currentStep &&
+          <div className="pos-row">
+            <h3 className="card-t">Ma position</h3>
+            <div className="pos-cell">
+              <span className="pos-lab">Engagement</span>
+              <span className="pos-val">{euros(myPosition.investedCents)}</span>
+            </div>
+            <div className="pos-cell">
+              <span className="pos-lab">Prise à l&apos;étape</span>
+              <span className="pos-val">T{myPosition.takenAtStep}</span>
+            </div>
+            <div className="pos-cell">
+              <span className="pos-lab">Statut</span>
+              <span className="pos-val">{myPosition.status}</span>
+            </div>
+            {editable ? (
+              <form action={removePositionAction} className="pos-cta">
+                <input type="hidden" name="dealId" value={deal.id} />
+                <button type="submit" className="pbtn ghost">
+                  Retirer ma position
+                </button>
+              </form>
+            ) : myPosition.takenAtStep === currentStep &&
             stepOpen &&
             playerLocked ? (
-            <p className="muted small" style={{ marginBottom: 0 }}>
+            <p className="muted small pos-note">
               Positions validées pour cette étape :{" "}
               {playerStep?.status === "PASSED"
                 ? "« Reprendre mes positions »"
@@ -401,7 +406,7 @@ export default async function DealPage({
               dans le bandeau pour retirer ou modifier cette position.
             </p>
           ) : (
-            <p className="muted small" style={{ marginBottom: 0 }}>
+            <p className="muted small pos-note">
               Position engagée : elle est versée au calcul global quand
               l&apos;animateur valide l&apos;étape du club.
             </p>
