@@ -74,6 +74,15 @@ export default async function ProjectionJaugesPage() {
       .filter((step) => step.status === "OPEN")
       .sort((a, b) => a.step - b.step)[0] ?? null;
 
+  // Passe S10k (Olivier 01/12) : fenêtre temporelle du jalon courant
+  // — une affaire qui n'arrive qu'à une étape ultérieure n'a rien à
+  // projeter ici, même si son statut a été ouvert par un reset
+  // (S6b) ou un déplacement du calendrier. En fin de partie, tout
+  // le catalogue est affiché.
+  const visibles = clubSession.deals.filter(
+    (deal) => currentStep === null || deal.appearAtStep <= currentStep.step
+  );
+
   const sessionStart = clubSession.createdAt;
   const simDate = (month: number): string =>
     new Intl.DateTimeFormat("fr-FR", {
@@ -91,7 +100,7 @@ export default async function ProjectionJaugesPage() {
       ? "Partie terminée · catalogues finalisés"
       : "Avant la première validation · affaires du départ";
 
-  const tuiles: TuileAffaire[] = clubSession.deals.map((deal) => {
+  const tuiles: TuileAffaire[] = visibles.map((deal) => {
     // Complétion en pourcentage du montant cible (règle S10a) :
     // cumul des souscriptions des joueurs en euros.
     const souscritCents = deal.positions.reduce(

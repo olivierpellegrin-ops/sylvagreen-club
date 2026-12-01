@@ -55,6 +55,18 @@ export default async function ProjectionPage() {
     currentStep?.step ?? null
   );
 
+  // Passe S10k (Olivier 01/12) : à l'écran projeté, les tuiles se
+  // suivent dans l'ORDRE DE VALIDATION — le premier joueur confirmé
+  // en haut à gauche, le plus tardif en fin de rang ; les joueurs
+  // non confirmés restent en fin d'affichage.
+  signals.sort((a, b) => {
+    const ta =
+      a.confirmedAt !== null ? a.confirmedAt.getTime() : Number.MAX_SAFE_INTEGER;
+    const tb =
+      b.confirmedAt !== null ? b.confirmedAt.getTime() : Number.MAX_SAFE_INTEGER;
+    return ta - tb || a.fullName.localeCompare(b.fullName);
+  });
+
   const sessionStart = clubSession.createdAt;
   const simDate = (month: number): string =>
     new Intl.DateTimeFormat("fr-FR", {

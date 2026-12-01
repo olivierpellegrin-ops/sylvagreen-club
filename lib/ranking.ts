@@ -169,7 +169,10 @@ export function buildClubRanking(
     };
   });
 
-  rows.sort((a, b) => a.valeurCents - b.valeurCents);
+  // Passe S10k (Olivier 01/12) : classement DÉCROISSANT — la plus
+  // grosse trésorerie en tête, la plus basse en bas, partout (vue
+  // Classement BO et écran projeté).
+  rows.sort((a, b) => b.valeurCents - a.valeurCents);
 
   const spreads: StepSpread[] = [];
   const nbSteps = Math.max(1, stepCount);
