@@ -204,7 +204,7 @@ export default async function DealPage({
           </div>
         </div>
         <div className="fiche-cta">
-          <Link className="pbtn ghost tiny" href="/">
+          <Link className="pbtn ghost" href="/">
             ← Retour au catalogue
           </Link>
           {subscribable ? (
