@@ -531,6 +531,55 @@ h1 {
   font-size: 13px;
 }
 
+/* Carte « Ma position » de la fiche affaire (FO-2, passe tablette
+   S10b) : une seule rangée compacte — titre, cellules
+   libellé/valeur (engagement, étape, statut) et bouton de retrait
+   calé à droite. Aucun défilement pour une entité unique. */
+
+.pos-row {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+
+.pos-row .card-t {
+  margin: 0;
+}
+
+.pos-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pos-lab {
+  font-size: 11px;
+  color: var(--sg-gray);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pos-val {
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.pos-cta {
+  margin-left: auto;
+}
+
+.pos-note {
+  margin: 0 0 0 auto;
+  max-width: 58%;
+}
+
+@media (max-width: 960px) {
+  .pos-row {
+    gap: 18px;
+  }
+}
+
 .kv dt {
   color: var(--sg-gray);
   margin: 0;
