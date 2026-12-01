@@ -114,7 +114,9 @@ export function buildClubRanking(
         entries,
         revealed,
         duration,
-        position.takenAtStep
+        position.takenAtStep,
+        // Règle S10a : quote-part réelle du joueur.
+        position.investedCents
       );
       positionsInput.push({ takenAtStep: position.takenAtStep, flows });
 

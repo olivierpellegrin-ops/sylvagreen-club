@@ -122,7 +122,9 @@ export default async function JoueursPage({
         entries,
         revealed,
         duration,
-        position.takenAtStep
+        position.takenAtStep,
+        // Règle S10a : quote-part réelle du joueur.
+        position.investedCents
       );
       let futureSigned = 0;
       let nonDebite = 0;

@@ -205,7 +205,10 @@ export default async function PortefeuillePage() {
           .filter((event) => event.isRevealed)
           .map(toEngineEvent),
         duration,
-        position.takenAtStep
+        position.takenAtStep,
+        // Règle S10a : quote-part réelle du joueur (sa position peut
+        // faire plusieurs tranches de 10 %).
+        position.investedCents
       )
     );
   }
