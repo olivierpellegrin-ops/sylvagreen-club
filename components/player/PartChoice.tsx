@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useState } from "react";
 
 import { euros } from "@/lib/format";
@@ -34,11 +35,13 @@ export default function PartChoice({
   options,
   souscriptionLabel,
   availableCents,
+  bottomLinks,
 }: {
   dealId: string;
   options: PartOption[];
   souscriptionLabel: string;
   availableCents: number;
+  bottomLinks?: ReactNode;
 }) {
   const enabled = options.filter((option) => !option.disabled);
   const [selectedPct, setSelectedPct] = useState<number>(
@@ -125,9 +128,7 @@ export default function PartChoice({
         </table>
         <p className="ordre-note">
           Projection calculée par le moteur de simulation sur l&apos;échéancier
-          courant (événements révélés uniquement) : les aléas non révélés
-          peuvent la modifier. Simulation pédagogique : valeurs fictives,
-          sans valeur contractuelle ni promesse de gain.
+          courant : les aléas non révélés peuvent la modifier.
         </p>
       </div>
 
@@ -141,7 +142,7 @@ export default function PartChoice({
         </div>
       ) : null}
 
-      <div className="ordre-actions">
+      <div className="ordre-final">
         <form action={takePositionAction}>
           <input type="hidden" name="dealId" value={dealId} />
           <input type="hidden" name="percentage" value={selectedPct} />
@@ -149,6 +150,7 @@ export default function PartChoice({
             Confirmer ma position ({selectedPct} %)
           </button>
         </form>
+        {bottomLinks}
       </div>
     </>
   );

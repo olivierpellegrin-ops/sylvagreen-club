@@ -189,16 +189,17 @@ export default async function OrderPage({
         options={options}
         souscriptionLabel={souscriptionLabel}
         availableCents={available}
+        bottomLinks={
+          <>
+            <Link key="retour-catalogue" className="pbtn ghost" href="/">
+              ← Retour au catalogue
+            </Link>
+            <Link key="fiche-affaire" className="pbtn ghost" href={`/affaires/${deal.id}`}>
+              Voir la fiche affaire
+            </Link>
+          </>
+        }
       />
-
-      <div className="ordre-actions">
-        <Link className="pbtn ghost" href="/">
-          ← Retour au catalogue
-        </Link>
-        <Link className="pbtn ghost" href={`/affaires/${deal.id}`}>
-          Voir la fiche affaire
-        </Link>
-      </div>
 
       <p className="ordre-note">
         ✉️ L&apos;email de confirmation d&apos;ordre arrive avec la brique T1
