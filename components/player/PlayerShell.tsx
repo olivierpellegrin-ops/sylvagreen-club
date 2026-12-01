@@ -45,11 +45,8 @@ export default function PlayerShell({
         <div className="logo">
           SylvaGreen <span>Club</span>
         </div>
-        <div className="who">
-          <b>{userName}</b>
-          <br />
-          {subtitle}
-        </div>
+        <div className="head-center">{subtitle}</div>
+        <div className="who">{userName}</div>
       </header>
       <nav className="app-nav">
         {tabs.map((tab) => (

@@ -15,8 +15,8 @@ export default async function GuidePage() {
   const currentStep = currentStepOf(membership);
   const subtitle =
     currentStep === null
-      ? membership.session.name
-      : `Étape ${currentStep + 1}/5 · ${membership.session.name}`;
+      ? `Partie terminée · mode simulation`
+      : `Étape ${currentStep + 1}/5 · mode simulation`;
 
   return (
     <PlayerShell active="guide" userName={user.name ?? ""} subtitle={subtitle}>

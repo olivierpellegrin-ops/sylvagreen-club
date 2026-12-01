@@ -8,7 +8,7 @@ import { timelineSegments } from "@/lib/engine/projection";
 import { portfolioBars } from "@/lib/engine/staircase";
 import type { PortfolioBar } from "@/lib/engine/staircase";
 import type { EngineFlow } from "@/lib/engine/types";
-import { stepStatusOf } from "@/lib/orders";
+import { provisionalAvailableCents, stepStatusOf } from "@/lib/orders";
 import { currentStepOf, playerStepOf, requirePlayer } from "@/lib/player";
 import {
   HORIZON_MONTHS,
@@ -158,6 +158,16 @@ export default async function PortefeuillePage() {
   const stepStatus = stepStatusOf(membership.session.sessionSteps, currentStep);
 
   const playerStep = await playerStepOf(membership.id, currentStep);
+  // Trésorerie réelle (S10d) : enveloppe MOINS les souscriptions
+  // engagées du jalon courant, pas encore débitées par le moteur.
+  const tresoDispo =
+    currentStep === null
+      ? membership.cashCents
+      : await provisionalAvailableCents(
+          membership.id,
+          membership.cashCents,
+          currentStep
+        );
   const panierCount =
     currentStep === null
       ? 0
@@ -441,8 +451,8 @@ export default async function PortefeuillePage() {
 
   const subtitle =
     currentStep === null
-      ? membership.session.name
-      : `Étape ${currentStep + 1}/5 · ${membership.session.name}`;
+      ? `Partie terminée · mode simulation`
+      : `Étape ${currentStep + 1}/5 · mode simulation`;
   const canAnimate = user.role === "ANIMATOR" || user.role === "ADMIN";
 
   // Géométrie du bar-graphe empilé (brique S7e, repère 460 × 380) :
@@ -537,8 +547,12 @@ export default async function PortefeuillePage() {
         <div className="kpis kpis-4">
           <div className="kpi">
             <div className="l">Trésorerie (réinvestissable)</div>
-            <div className="v">{euros(membership.cashCents)}</div>
-            <div className="d neutral">dort si non investie</div>
+            <div className="v">{euros(tresoDispo)}</div>
+            <div className="d neutral">
+              {tresoDispo !== membership.cashCents
+                ? "positions engagées déduites"
+                : "dort si non investie"}
+            </div>
           </div>
           <div className="kpi">
             <div className="l">Gains encaissés</div>

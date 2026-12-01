@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { currentStepOf, playerStepOf, requirePlayer } from "@/lib/player";
-import { stepStatusOf } from "@/lib/orders";
+import { provisionalAvailableCents, stepStatusOf } from "@/lib/orders";
 import { euros } from "@/lib/format";
 import {
   gainsEncaissesCents,
@@ -76,6 +76,19 @@ export default async function CataloguePage() {
     membership.session.stepDurationMonths
   );
 
+  // Trésorerie réelle (passe S10d, retour d'Olivier) : l'enveloppe
+  // MOINS les souscriptions engagées sur les positions du jalon
+  // courant, pas encore débitées par le moteur. Si le joueur a pris
+  // 7 200 € + 50 000 €, il doit voir 142 800 €, pas 200 000 €.
+  const tresoDispo =
+    currentStep === null
+      ? membership.cashCents
+      : await provisionalAvailableCents(
+          membership.id,
+          membership.cashCents,
+          currentStep
+        );
+
   // Catalogue : affaires apparues à l'étape courante, triées par note.
   const deals = await prisma.deal.findMany({
     where: {
@@ -91,8 +104,8 @@ export default async function CataloguePage() {
 
   const subtitle =
     currentStep === null
-      ? membership.session.name
-      : `Étape ${currentStep + 1}/5 · ${membership.session.name}`;
+      ? `Partie terminée · mode simulation`
+      : `Étape ${currentStep + 1}/5 · mode simulation`;
 
   const deadline = membership.session.stepEndsAt?.toISOString() ?? null;
   const canAnimate = user.role === "ANIMATOR" || user.role === "ADMIN";
@@ -129,8 +142,12 @@ export default async function CataloguePage() {
         <div className="kpis">
           <div className="kpi">
             <div className="l">Ma trésorerie</div>
-            <div className="v">{euros(membership.cashCents)}</div>
-            <div className="d neutral">réinvestissable</div>
+            <div className="v">{euros(tresoDispo)}</div>
+            <div className="d neutral">
+              {tresoDispo !== membership.cashCents
+                ? "positions engagées déduites"
+                : "réinvestissable"}
+            </div>
           </div>
           <div className="kpi">
             <div className="l">Gains potentiels</div>

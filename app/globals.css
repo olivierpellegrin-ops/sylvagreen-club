@@ -190,26 +190,44 @@ h1 {
 .app-head {
   background: var(--sg-green-dark);
   color: #ffffff;
-  padding: 14px 20px;
+  padding: 7px 16px;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  position: relative;
+  min-height: 34px;
 }
 
 .app-head .logo {
   font-weight: 800;
   letter-spacing: 0.02em;
+  font-size: 15px;
+  white-space: nowrap;
 }
 
 .app-head .logo span {
   color: var(--sg-mint);
 }
 
+/* Passe S10d : bandeau resserre sur une seule ligne — sous-titre
+   (etape · mode simulation) centre, identite a droite en une ligne. */
+
+.app-head .head-center {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  font-weight: 600;
+  color: #cfe9da;
+  white-space: nowrap;
+}
+
 .app-head .who {
-  font-size: 15.5px;
+  font-size: 15px;
   text-align: right;
-  line-height: 1.55;
+  line-height: 1.3;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .app-nav {
