@@ -115,3 +115,38 @@ export function flowsInWindow(
     (flow) => flow.month >= fromMonth && flow.month < toMonth
   );
 }
+
+// Gains encaissés d'une position au présent simulé (RÈGLE
+// DÉFINITIVE v4, retour Olivier 01/12, à ne plus changer) : cumul
+// des recettes ÉCHUES de la position — loyers, avancements,
+// dividendes — auxquels on ajoute, quand la sortie finale est
+// versée (phases VR / SORTIE), UNIQUEMENT LA PART GAINS du flux :
+// le capital rendu à la sortie retourne en trésorerie mais ne se
+// comptabilise PAS en gains encaissés. Exemple : sortie de
+// participation BGI de 282 620 € dont 100 000 € de souscription
+// restituée → 182 620 € de gains encaissés, pas 282 620 €.
+// Formule par position : recettes brutes échues MOINS la part
+// capital des sorties échues, bornée à la souscription versée
+// (min(invested, sorties)) : une VR inférieure à la mise ne laisse
+// aucun gain (les loyers perçus en amont restent des gains en
+// entier, règle Olivier S10q) ; une sortie supérieure à la mise
+// laisse son surplus en gain. Une position perdue garde les
+// recettes perçues avant le défaut (rien ne sort jamais du cumul).
+export function positionGainsCents(
+  flows: readonly EngineFlow[],
+  investedCents: number,
+  nowMonth: number
+): number {
+  let brut = 0;
+  let sorties = 0;
+  for (const flow of flows) {
+    if (flow.month >= nowMonth || flow.direction <= 0) {
+      continue;
+    }
+    brut += flow.amountCents;
+    if (flow.phase === "VR" || flow.phase === "SORTIE") {
+      sorties += flow.amountCents;
+    }
+  }
+  return brut - Math.min(investedCents, sorties);
+}

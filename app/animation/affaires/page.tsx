@@ -32,6 +32,9 @@ interface LigneAffaire {
   isCoupDeCoeur: boolean;
   type: string;
   note: number;
+  // Passe S10r : jalon d'apparition — critère de TRI de la liste
+  // (ordre d'apparition, premières affaires en haut).
+  appearAtStep: number;
   apparition: string;
   nbSouscriptions: number;
   capacite: number;
@@ -142,6 +145,7 @@ export default async function AffairesPage() {
       isCoupDeCoeur: deal.isCoupDeCoeur,
       type: deal.type,
       note: deal.credibilityNote,
+      appearAtStep: deal.appearAtStep,
       apparition,
       nbSouscriptions,
       capacite,
@@ -168,14 +172,16 @@ export default async function AffairesPage() {
     };
   });
 
-  // Affaires vivantes d'abord, closes puis programmées en fin de
-  // tableau ; au sein d'un groupe, par note décroissante.
-  const rangStatut = (ligne: LigneAffaire) =>
-    ligne.programmee ? 2 : ligne.statutCls === "st-neutral" ? 1 : 0;
+  // Passe S10r (retour Olivier, 01/12) : les affaires sont
+  // classées par ORDRE D'APPARITION — celles qui apparaissent en
+  // premier EN HAUT de la liste, défilement vers les dernières en
+  // bas. C'est l'ordre du déroulé de la partie qui compte, pas la
+  // note (la liste est appelée à s'allonger : conteneur à hauteur
+  // bornée). À jalon d'apparition égal, par nom.
   lignes.sort((a, b) => {
-    const so = rangStatut(a) - rangStatut(b);
-    if (so !== 0) return so;
-    if (b.note !== a.note) return b.note - a.note;
+    if (a.appearAtStep !== b.appearAtStep) {
+      return a.appearAtStep - b.appearAtStep;
+    }
     return a.nom.localeCompare(b.nom);
   });
 
@@ -274,16 +280,20 @@ export default async function AffairesPage() {
             ouvre l&apos;éditeur pour en spécifier une.
           </p>
         ) : (
-          <table className="fin-table bo-table">
-            <thead>
-              <tr>
-                <th>Affaire</th>
-                <th>Type</th>
-                <th className="r">Note</th>
-                <th>Apparition</th>
-                <th>Jauge</th>
-                <th>Statut</th>
-                <th>Scénario</th>
+          // Passe S10r : la liste s'allongera au fil des affaires —
+          // conteneur à hauteur bornée, l'en-tête reste visible en
+          // collant pendant le défilement.
+          <div className="bo-deals-wrap">
+            <table className="fin-table bo-table">
+              <thead>
+                <tr>
+                  <th>Affaire</th>
+                  <th>Type</th>
+                  <th className="r">Note</th>
+                  <th>Apparition</th>
+                  <th>Jauge</th>
+                  <th>Statut</th>
+                  <th>Scénario</th>
                 <th></th>
               </tr>
             </thead>
@@ -409,7 +419,8 @@ export default async function AffairesPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+            </table>
+          </div>
         )}
 
         <div className="bo3">

@@ -11,7 +11,7 @@
 // nets en fin de fenêtre du jalon. Le graphe du classement se
 // régénère à chaque étape ; seuls les jalons validés sont réels.
 
-import { positionFlows } from "@/lib/engine/flows";
+import { positionFlows, positionGainsCents } from "@/lib/engine/flows";
 import { portfolioBars } from "@/lib/engine/staircase";
 import type { EngineEvent, EnginePhase } from "@/lib/engine/types";
 import { HORIZON_MONTHS, INITIAL_CASH_CENTS } from "@/lib/simulation";
@@ -130,10 +130,16 @@ export function buildClubRanking(
           if (flow.direction < 0) {
             nonDebite += flow.amountCents;
           }
-        } else if (flow.direction > 0) {
-          encaisse += flow.amountCents;
         }
       }
+      // Gains encaissés (RÈGLE DÉFINITIVE v4, Olivier 01/12) :
+      // cumul des recettes échues, la sortie finale ne comptant que
+      // sa part gains (positionGainsCents : capital rendu exclu).
+      encaisse += positionGainsCents(
+        flows,
+        position.investedCents,
+        nowMonth
+      );
       // Gains potentiels NETS du capital engagé (règle S7f) sur les
       // positions actives vivantes uniquement.
       if (position.status === "ACTIVE" && vivante) {
