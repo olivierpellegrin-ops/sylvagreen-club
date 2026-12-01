@@ -284,11 +284,15 @@ export async function resetSimulation(sessionId: string): Promise<ResetResult> {
   });
 }
 
-// Gains encaissés par un joueur : somme des flux versés à ce jour
-// (kind FLOW du journal, hors souscriptions).
+// Gains encaissés par un joueur : SOMME DES GAINS (retour Olivier,
+// 01/12) — flux versés à ce jour MOINS les souscriptions versées.
+// Les encaissements bruts (kind FLOW seuls) comptaient le capital
+// rendu (VR, sortie) : 501 140 € au lieu de la somme des gains des
+// positions. Montants du journal SIGNÉS : FLOW positifs,
+// SUBSCRIPTION négatifs — la somme nette est le gain encaissé.
 export async function gainsEncaissesCents(membershipId: string): Promise<number> {
   const aggregate = await prisma.cashTransaction.aggregate({
-    where: { membershipId, kind: "FLOW" },
+    where: { membershipId, kind: { in: ["FLOW", "SUBSCRIPTION"] } },
     _sum: { amountCents: true },
   });
   return aggregate._sum.amountCents ?? 0;
