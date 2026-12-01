@@ -303,3 +303,69 @@ describe("événements = transformations d'échéancier (couche 2)", () => {
     expect(transformed.find((entry) => entry.monthIndex === 32 && entry.phase === "LOYER")?.amountCents).toBe(132_850);
   });
 });
+
+describe("complément d'une étape ultérieure (passe S10n : trace du journal)", () => {
+  // Retour d'Olivier (01/12) : « tu as compté deux fois 40 000 » dans
+  // une complétion — la trace du journal ne doit JAMAIS débiter plus
+  // que la souscription totale de la position. Le journal étant
+  // réécrit depuis l'origine à chaque validation (lib/simulation.ts)
+  // avec la souscription FINALE de la position, l'acompte d'origine
+  // et le complément ne font qu'un : le joueur a versé l'acompte
+  // d'origine au jalon de prise, puis le complément au jalon courant,
+  // et le journal totalise exactement la souscription finale.
+  const journalSubscription = (
+    flows: ReturnType<typeof positionFlows>
+  ): number =>
+    flows
+      .filter((flow) => flow.direction < 0)
+      .reduce((total, flow) => total + flow.amountCents, 0);
+
+  it("une position BGI complétée à un jalon ultérieur n'est débitée qu'une seule fois", () => {
+    // Prise d'origine : 40 % de la levée BGI (200 000 €).
+    const originShare = 20_000_000; // 40 % de la levée
+    const originFlows = positionFlows(bgi, bgiEntries, [], D, 0, originShare);
+    expect(journalSubscription(originFlows)).toBe(originShare);
+    expect(originFlows.filter((flow) => flow.direction < 0)).toHaveLength(1);
+
+    // Complément au jalon T2 : la position monte à 100 % — le joueur
+    // ne paie que le complément (60 % de la levée), jamais un second
+    // abonnement complet.
+    const fullShare = 50_000_000; // 100 % de la levée
+    const finalFlows = positionFlows(bgi, bgiEntries, [], D, 0, fullShare);
+    expect(journalSubscription(finalFlows)).toBe(fullShare);
+    // Une seule écriture de souscription (mois 0) : le complément ne
+    // crée pas de seconde écriture débitrice.
+    const debits = finalFlows.filter((flow) => flow.direction < 0);
+    expect(debits).toHaveLength(1);
+    expect(debits[0].month).toBe(0);
+    // Identité du journal : acompte d'origine + complément versé =
+    // souscription finale du journal, pas le double.
+    const complement = fullShare - originShare;
+    expect(originShare + complement).toBe(journalSubscription(finalFlows));
+  });
+
+  it("une position crédit-bail d'un jalon antérieur complétée garde ses acomptes rebookés à l'entrée, sans doublon", () => {
+    // Entrée tardive à T1 sur Lesbats (acomptes échus rebookés au
+    // mois 18, moteur S10l), puis complément à T3.
+    const originShare = 1_440_000; // 20 % de l'acompte
+    const originFlows = positionFlows(lesbats, creditBailEntries(), [], D, 1, originShare);
+    expect(journalSubscription(originFlows)).toBe(originShare);
+    for (const flow of originFlows.filter((f) => f.phase === "ACOMPTE")) {
+      expect(flow.month).toBe(18);
+    }
+
+    // Complément à T3 : la position double (40 %) — le journal est
+    // réécrit depuis l'origine avec le jalon de prise d'origine
+    // conservé : les acomptes restent rebookés au mois 18 et le
+    // total débité vaut exactement la nouvelle souscription.
+    const finalShare = 2_880_000; // 40 % de l'acompte
+    const finalFlows = positionFlows(lesbats, creditBailEntries(), [], D, 1, finalShare);
+    expect(journalSubscription(finalFlows)).toBe(finalShare);
+    const acomptes = finalFlows.filter((f) => f.phase === "ACOMPTE");
+    expect(acomptes).toHaveLength(5);
+    for (const flow of acomptes) {
+      expect(flow.month).toBe(18);
+      expect(flow.direction).toBe(-1);
+    }
+  });
+});

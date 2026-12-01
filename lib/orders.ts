@@ -1,4 +1,4 @@
-import type { Deal, GameEvent, ScheduleEntry } from "@prisma/client";
+import type { Deal, GameEvent, Position, ScheduleEntry } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { positionFlows } from "@/lib/engine/flows";
@@ -135,6 +135,77 @@ export async function debitedSubscriptionCents(
     _sum: { amountCents: true },
   });
   return -(aggregate._sum.amountCents ?? 0);
+}
+
+// Début de la fenêtre du jalon courant (passe S10n) : horodatage de
+// la validation du jalon précédent (SessionStep.validatedAt), ou
+// création de la session pour le jalon de départ. Il date les
+// COMPLÉMENTS posés sur des positions d'un jalon antérieur : une
+// position ancienne dont la mise à jour (Position.updatedAt) est
+// postérieure à ce repère a été complétée pendant le jalon courant.
+export function stepStartedAtOf(
+  session: {
+    createdAt: Date;
+    sessionSteps: ReadonlyArray<{ step: number; validatedAt: Date | null }>;
+  },
+  currentStep: number
+): Date {
+  if (currentStep <= 0) {
+    return session.createdAt;
+  }
+  const previous = session.sessionSteps.find(
+    (step) => step.step === currentStep - 1
+  );
+  return previous?.validatedAt ?? session.createdAt;
+}
+
+// Compteur du panier du jalon courant (passe S10n, retour d'Olivier :
+// « si tu as mis 10 % dans une complétion d'une affaire, tu as
+// rajouté 10 % dans un panier ») : les positions prises au jalon
+// courant PLUS les positions d'un jalon antérieur COMPLÉTÉES
+// pendant ce jalon. Sans le complément, un joueur qui ne fait que
+// compléter une affaire validait zéro position, ce qui n'est pas
+// juste : le bouton « Valider mes positions » doit compter son
+// complément. Un complément est détecté par l'horodatage de mise à
+// jour de la position depuis le début de la fenêtre du jalon
+// (updatedAt, sans migration).
+export async function panierCountOf(
+  membershipId: string,
+  currentStep: number,
+  since: Date
+): Promise<number> {
+  const [nouvelles, complements] = await Promise.all([
+    prisma.position.count({
+      where: { membershipId, takenAtStep: currentStep },
+    }),
+    prisma.position.count({
+      where: {
+        membershipId,
+        takenAtStep: { lt: currentStep },
+        updatedAt: { gte: since },
+      },
+    }),
+  ]);
+  return nouvelles + complements;
+}
+
+// Positions d'un jalon antérieur complétées pendant le jalon courant
+// (lignes « complément » du panier du catalogue), avec leur affaire
+// incluse (nom et type pour l'affichage).
+export async function panierComplementsOf(
+  membershipId: string,
+  currentStep: number,
+  since: Date
+): Promise<(Position & { deal: Deal })[]> {
+  return prisma.position.findMany({
+    where: {
+      membershipId,
+      takenAtStep: { lt: currentStep },
+      updatedAt: { gte: since },
+    },
+    include: { deal: true },
+    orderBy: { updatedAt: "asc" },
+  });
 }
 
 // Sémantique du jeton de saisie (règle de jeu fixée avec Olivier,

@@ -73,34 +73,88 @@ interface Piste {
   text?: string;
 }
 
+// Événement prérempli de l'éditeur (passe S10n) : l'édition et la
+// duplication d'une affaire existante rechargent son script (jusqu'à
+// trois transformations, calibrage de l'éditeur).
+export interface EditorInitialEvent {
+  anchor: string;
+  type: string;
+  label: string;
+  transform: string;
+  param: string;
+}
+
+// Carte d'identité + calibrage préremplis (passe S10n) : édition
+// (?id=…) ou duplication (?duplicate=…) d'une affaire existante.
+export interface EditorInitial {
+  name: string;
+  beneficiary: string;
+  type: StandardDealType;
+  activityDescription: string;
+  assetDescription: string;
+  credibilityNote: number;
+  riskProfile: string;
+  isCoupDeCoeur: boolean;
+  amountEuros: number;
+  durationMonths: number;
+  expectedTriPercent: number;
+  appearAtStep: number;
+  events: EditorInitialEvent[];
+}
+
 export default function EditorForm({
   action,
+  initial,
+  subtitle,
+  submitLabel,
 }: {
   action: (formData: FormData) => Promise<void>;
+  // Valeurs de préremplissage (édition / duplication) ; omises =
+  // brouillon de démonstration.
+  initial?: EditorInitial;
+  // Titre du bandeau (mode édition / copie) ; défaut brouillon.
+  subtitle?: string;
+  // Libellé du bouton de soumission selon le mode.
+  submitLabel?: string;
 }) {
   // Brouillon de démonstration prérempli (maquette BO-10) :
   // l'animateur repart d'une carte crédible et ajuste tout.
-  const [type, setType] = useState<StandardDealType>("CREDIT_BAIL");
-  const [amountEuros, setAmountEuros] = useState(465000);
-  const [durationMonths, setDurationMonths] = useState(60);
-  const [triPercent, setTriPercent] = useState(11.8);
-  const [events, setEvents] = useState<EventDraft[]>([
-    {
-      anchor: "14",
-      type: "RETARD",
-      label: "Retard de pièces détachées (aléa bénin)",
-      transform: "DELAY",
-      param: "2",
-    },
-    {
-      anchor: "38",
-      type: "SINISTRE",
-      label: "Incident de séchage (perte ponctuelle)",
-      transform: "REDUCE",
-      param: "20",
-    },
-    emptyEvent("52"),
-  ]);
+  const [type, setType] = useState<StandardDealType>(
+    initial?.type ?? "CREDIT_BAIL"
+  );
+  const [amountEuros, setAmountEuros] = useState(
+    initial?.amountEuros ?? 465000
+  );
+  const [durationMonths, setDurationMonths] = useState(
+    initial?.durationMonths ?? 60
+  );
+  const [triPercent, setTriPercent] = useState(initial?.expectedTriPercent ?? 11.8);
+  const [events, setEvents] = useState<EventDraft[]>(() => {
+    if (initial) {
+      const drafts = initial.events.slice(0, 3).map((event) => ({ ...event }));
+      while (drafts.length < 3) {
+        drafts.push(emptyEvent("52"));
+      }
+      return drafts;
+    }
+    return [
+      {
+        anchor: "14",
+        type: "RETARD",
+        label: "Retard de pièces détachées (aléa bénin)",
+        transform: "DELAY",
+        param: "2",
+      },
+      {
+        anchor: "38",
+        type: "SINISTRE",
+        label: "Incident de séchage (perte ponctuelle)",
+        transform: "REDUCE",
+        param: "20",
+      },
+      emptyEvent("52"),
+    ];
+  });
 
   // Calibrage moteur (convention S5) : en crédit-bail, le montant
   // souscrit est l'acompte du montage (10 % de l'équipement) ; en
@@ -212,14 +266,14 @@ export default function EditorForm({
   return (
     <form action={action} className="anim-page bo-host">
       <BoShell
-        subtitle="Éditeur d'affaires — brouillon « VOGEL »"
+        subtitle={subtitle ?? "Éditeur d'affaires — brouillon « VOGEL »"}
         actions={
           <>
             <Link href="/animation/affaires" className="bo-btn ghost small">
               Annuler
             </Link>
             <button type="submit" className="bo-btn small">
-              Enregistrer l&apos;affaire
+              {submitLabel ?? "Enregistrer l'affaire"}
             </button>
           </>
         }
@@ -235,7 +289,9 @@ export default function EditorForm({
                 name="name"
                 required
                 minLength={3}
-                defaultValue="Séchoir haute température — Scierie VOGEL"
+                defaultValue={
+                  initial?.name ?? "Séchoir haute température — Scierie VOGEL"
+                }
               />
             </label>
             <label className="field">
@@ -244,7 +300,7 @@ export default function EditorForm({
                 name="beneficiary"
                 required
                 minLength={3}
-                defaultValue="Scierie VOGEL (scierie, Vosges)"
+                defaultValue={initial?.beneficiary ?? "Scierie VOGEL (scierie, Vosges)"}
               />
             </label>
             <label className="field">
@@ -266,7 +322,7 @@ export default function EditorForm({
               <textarea
                 name="activityDescription"
                 rows={3}
-                defaultValue="Scierie vosgienne, 12 salariés, CA 3,2 M€."
+                defaultValue={initial?.activityDescription ?? "Scierie vosgienne, 12 salariés, CA 3,2 M€."}
               />
             </label>
             <label className="field">
@@ -274,7 +330,7 @@ export default function EditorForm({
               <textarea
                 name="assetDescription"
                 rows={3}
-                defaultValue="Séchoir 60 t/an, livraison 8 mois."
+                defaultValue={initial?.assetDescription ?? "Séchoir 60 t/an, livraison 8 mois."}
               />
             </label>
             <div className="ed-row">
@@ -287,12 +343,12 @@ export default function EditorForm({
                   max={20}
                   step={1}
                   required
-                  defaultValue={16}
+                  defaultValue={initial?.credibilityNote ?? 16}
                 />
               </label>
               <label className="field">
                 Risque
-                <select name="riskProfile" defaultValue="A">
+                <select name="riskProfile" defaultValue={initial?.riskProfile ?? "A"}>
                   <option value="A">A</option>
                   <option value="B">B</option>
                   <option value="C">C</option>
@@ -300,7 +356,11 @@ export default function EditorForm({
               </label>
               <label className="field field-checkbox">
                 Coup de cœur
-                <input type="checkbox" name="isCoupDeCoeur" />
+                <input
+                  type="checkbox"
+                  name="isCoupDeCoeur"
+                  defaultChecked={initial?.isCoupDeCoeur ?? false}
+                />
               </label>
             </div>
           </section>
@@ -351,7 +411,10 @@ export default function EditorForm({
             </div>
             <label className="field">
               Apparition au catalogue
-              <select name="appearAtStep" defaultValue="1">
+              <select
+                name="appearAtStep"
+                defaultValue={String(initial?.appearAtStep ?? 1)}
+              >
                 <option value="0">É1 — départ de session</option>
                 <option value="1">É2 (entrante)</option>
                 <option value="2">É3 (programmée)</option>

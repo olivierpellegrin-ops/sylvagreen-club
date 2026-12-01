@@ -8,7 +8,12 @@ import { timelineSegments } from "@/lib/engine/projection";
 import { portfolioBars } from "@/lib/engine/staircase";
 import type { PortfolioBar } from "@/lib/engine/staircase";
 import type { EngineFlow } from "@/lib/engine/types";
-import { provisionalAvailableCents, stepStatusOf } from "@/lib/orders";
+import {
+  panierCountOf,
+  provisionalAvailableCents,
+  stepStartedAtOf,
+  stepStatusOf,
+} from "@/lib/orders";
 import { currentStepOf, playerStepOf, requirePlayer } from "@/lib/player";
 import {
   HORIZON_MONTHS,
@@ -168,9 +173,11 @@ export default async function PortefeuillePage() {
   const panierCount =
     currentStep === null
       ? 0
-      : await prisma.position.count({
-          where: { membershipId: membership.id, takenAtStep: currentStep },
-        });
+      : await panierCountOf(
+          membership.id,
+          currentStep,
+          stepStartedAtOf(membership.session, currentStep)
+        );
 
   // Toutes les positions du joueur (ouvertes et closes), du plus
   // ancien jalon au plus récent.
