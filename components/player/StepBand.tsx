@@ -45,7 +45,7 @@ export default function StepBand({
         <span key={step.step}>
           {index > 0 ? <span className="sep">›</span> : null}{" "}
           {step.status === "CLOSED" ? (
-            <span className="sb done">T{step.step} ✓ validée</span>
+            <span className="sb done">T{step.step} ✓</span>
           ) : step.step === currentStep ? (
             <span className="sb cur">T{step.step} · en cours</span>
           ) : (
@@ -54,7 +54,7 @@ export default function StepBand({
         </span>
       ))}
       <span className="sep">›</span>{" "}
-      <span className="sb reso">5 → 10 ans · résolution</span>
+      <span className="sb reso">5 → 10 ans</span>
       <div className="me">
         {currentStep === null ? (
           <small>Partie terminée</small>
@@ -63,8 +63,7 @@ export default function StepBand({
         ) : playerStatus === "CONFIRMED" ? (
           <>
             <small>
-              validé à {confirmedAt ? timeFormatter.format(confirmedAt) : "—"}{" "}
-              · rééditable tant que l&apos;animateur n&apos;a pas validé
+              Validé à {confirmedAt ? timeFormatter.format(confirmedAt) : "—"}
             </small>
             <form action={unlockStepAction}>
               <button type="submit" className="pbtn ghost">
