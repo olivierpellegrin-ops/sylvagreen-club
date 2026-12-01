@@ -255,23 +255,23 @@ h1 {
 .stepband {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   background: var(--sg-slate);
-  border-radius: 12px;
-  padding: 10px 14px;
-  margin-bottom: 14px;
+  border-radius: 0;
+  padding: 12px 20px;
+  margin: -18px -20px 16px;
   color: #e2e8f0;
   flex-wrap: wrap;
 }
 
 .stepband .sep {
   color: #334155;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .sb {
-  font-size: 11px;
-  padding: 4px 11px;
+  font-size: 14px;
+  padding: 7px 14px;
   border-radius: 20px;
   background: #1e293b;
   color: #94a3b8;

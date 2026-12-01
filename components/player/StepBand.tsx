@@ -38,7 +38,6 @@ export default function StepBand({
   confirmedAt = null,
 }: StepBandProps) {
   const ordered = steps.slice().sort((a, b) => a.step - b.step);
-  const plural = positionsCount > 1 ? "s" : "";
 
   return (
     <div className="stepband">
@@ -84,9 +83,6 @@ export default function StepBand({
           </>
         ) : (
           <>
-            <small>
-              {positionsCount} position{plural} saisie{plural}
-            </small>
             <form action={confirmStepAction}>
               <button type="submit" className="pbtn">
                 Valider mes positions ({positionsCount})
