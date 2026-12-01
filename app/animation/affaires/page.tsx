@@ -58,7 +58,9 @@ export default async function AffairesPage() {
       deals: {
         include: {
           events: true,
-          positions: { select: { membershipId: true } },
+          positions: {
+            select: { membershipId: true, investedCents: true },
+          },
         },
       },
     },
@@ -78,6 +80,12 @@ export default async function AffairesPage() {
       .filter((event) => !event.isRevealed)
       .sort((a, b) => a.anchorMonth - b.anchorMonth);
     const nbSouscriptions = deal.positions.length;
+    // Complétion en pourcentage du montant cible (règle S10a) :
+    // cumul des souscriptions des joueurs.
+    const souscritCents = deal.positions.reduce(
+      (sum, position) => sum + position.investedCents,
+      0
+    );
     const capacite = maxSubscribers(
       deal.targetAmountCents,
       deal.partPerSubscriberCents
@@ -123,7 +131,10 @@ export default async function AffairesPage() {
       jaugePct:
         deal.status === "PROGRAMMED" || capacite === 0
           ? null
-          : Math.round((nbSouscriptions / capacite) * 100),
+          : Math.min(
+              100,
+              Math.round((souscritCents / deal.targetAmountCents) * 100)
+            ),
       statut,
       statutCls,
       programmee: deal.status === "PROGRAMMED",
@@ -204,13 +215,21 @@ export default async function AffairesPage() {
     (a, b) => b.joueurs - a.joueurs
   )[0];
 
-  // Coup de cœur : état de la vedette de la session.
+  // Coup de cœur : état de la vedette de la session (complétion en %,
+  // règle S10a).
   const coupDeCoeur = clubSession.deals.find((deal) => deal.isCoupDeCoeur);
   const coupDeCoeurJauge = coupDeCoeur
-    ? `${coupDeCoeur.positions.length}/${maxSubscribers(
-        coupDeCoeur.targetAmountCents,
-        coupDeCoeur.partPerSubscriberCents
-      )}`
+    ? `${Math.min(
+        100,
+        Math.round(
+          (coupDeCoeur.positions.reduce(
+            (sum, position) => sum + position.investedCents,
+            0
+          ) /
+            coupDeCoeur.targetAmountCents) *
+            100
+        )
+      )} %`
     : null;
 
   return (
@@ -295,7 +314,7 @@ export default async function AffairesPage() {
                         >
                           <i style={{ width: `${Math.min(ligne.jaugePct, 100)}%` }}></i>
                         </span>
-                        {ligne.nbSouscriptions}/{ligne.capacite}
+                        {ligne.jaugePct} %
                       </span>
                     )}
                   </td>

@@ -29,6 +29,12 @@ export function subscriberShareCents(
 // sur l'axe de temps de la session : origine de l'affaire = apparition
 // au catalogue × pas de simulation.
 //
+// Règle S10a (01/12, Olivier) : le joueur choisit sa part de l'affaire
+// par tranches de 10 % (10 % → 100 %). `shareCents` = souscription du
+// joueur pour ce pourcentage ; par défaut (omis), il vaut la part
+// historique de l'affaire (une tranche de 10 %), ce qui préserve les
+// calculs d'une part fixe (moteur, tests, seed).
+//
 // Garde de prise de position : une échéance échue avant que le joueur
 // n'entre sur l'affaire (jalon de la fenêtre < takenAtStep) n'est pas
 // due par ce joueur.
@@ -37,11 +43,19 @@ export function positionFlows(
   entries: readonly EngineEntry[],
   events: readonly EngineEvent[],
   stepDurationMonths: number,
-  takenAtStep: number
+  takenAtStep: number,
+  shareCents?: number
 ): EngineFlow[] {
   if (stepDurationMonths <= 0) {
     return [];
   }
+
+  // Quote-part du joueur : souscription choisie (S10a) ou part fixe
+  // de l'affaire par défaut.
+  const share =
+    shareCents !== undefined && shareCents > 0
+      ? shareCents
+      : deal.partPerSubscriberCents;
 
   const origin = deal.appearAtStep * stepDurationMonths;
   const transformed = applyEvents(entries, events);
@@ -57,7 +71,10 @@ export function positionFlows(
     flows.push({
       month,
       phase: entry.phase,
-      amountCents: subscriberShareCents(entry.amountCents, deal),
+      amountCents:
+        deal.targetAmountCents <= 0
+          ? 0
+          : Math.round((entry.amountCents * share) / deal.targetAmountCents),
       direction: entry.phase === "ACOMPTE" ? -1 : 1,
       label: entry.label ?? entry.phase,
     });

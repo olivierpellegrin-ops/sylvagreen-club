@@ -83,7 +83,10 @@ export default async function CataloguePage() {
       appearAtStep: { lte: currentStep ?? 0 },
     },
     orderBy: [{ credibilityNote: "desc" }, { name: "asc" }],
-    include: { _count: { select: { positions: true } } },
+    include: {
+      _count: { select: { positions: true } },
+      positions: { select: { investedCents: true } },
+    },
   });
 
   const subtitle =
@@ -167,6 +170,10 @@ export default async function CataloguePage() {
             deal={deal}
             positionTaken={takenDealIds.has(deal.id)}
             isNew={currentStep !== null && deal.appearAtStep === currentStep}
+            souscritCents={deal.positions.reduce(
+              (sum, position) => sum + position.investedCents,
+              0
+            )}
           />
         ))
       )}

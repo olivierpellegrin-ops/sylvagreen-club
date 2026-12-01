@@ -23,26 +23,39 @@ export default function DealCard({
   deal,
   positionTaken = false,
   isNew = false,
+  souscritCents = null,
 }: {
   deal: DealWithCount;
   positionTaken?: boolean;
   // Affaire apparue au catalogue au jalon courant (spec §3.3 :
   // l'apparition d'une nouvelle affaire est annoncée au groupe).
   isNew?: boolean;
+  // Cumul des souscriptions en euros (règle S10a) : présent quand la
+  // page fournit les positions ; sinon retombe sur le décompte des
+  // positions (une position = une tranche de 10 %).
+  souscritCents?: number | null;
 }) {
   const type = TYPE_LABELS[deal.type] ?? {
     label: deal.type,
     badgeClass: "b-cap",
   };
 
-  // Nombre de parts offertes : montant souscrit / part par souscripteur.
+  // Complétion de l'affaire en pourcentage du montant cible (S10a) :
+  // cumul des souscriptions, une tranche de 10 % par défaut.
   const maxSubs = maxSubscribers(
     deal.targetAmountCents,
     deal.partPerSubscriberCents
   );
   const subscribers = deal._count.positions;
-  const ratio = Math.min(100, Math.round((subscribers / maxSubs) * 100));
-  const full = subscribers >= maxSubs;
+  const souscrit =
+    souscritCents !== null && souscritCents !== undefined
+      ? souscritCents
+      : subscribers * deal.partPerSubscriberCents;
+  const ratio =
+    deal.targetAmountCents > 0
+      ? Math.min(100, Math.round((souscrit / deal.targetAmountCents) * 100))
+      : 0;
+  const full = ratio >= 100;
 
   const closed = deal.status === "CLOSED" || deal.status === "SCENARIO_RUNNING";
 
@@ -71,8 +84,7 @@ export default function DealCard({
       </div>
       <div className="deal-jauge">
         <div className="jw">
-          Souscription : <b>{subscribers}/{maxSubs}</b>
-          {ratio > 0 ? ` (${ratio} %)` : ""}
+          Souscription : <b>{ratio} %</b>
         </div>
         <div className={full ? "jauge full" : "jauge"}>
           <i style={{ width: `${ratio}%` }} />

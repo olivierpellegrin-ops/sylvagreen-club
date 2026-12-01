@@ -36,11 +36,12 @@ export default async function GuidePage() {
             trésorerie virtuelle, créditée dès votre entrée dans la session.
           </li>
           <li>
-            Sur un <b>crédit-bail</b>, chaque souscription ={" "}
-            <b>10 % de l&apos;acompte</b> de l&apos;affaire (mise engagée =
-            le double). Quand 10 investisseurs ont souscrit,
-            l&apos;affaire est close et se grise : elle n&apos;est plus
-            disponible.
+            Sur un <b>crédit-bail</b>, vous choisissez votre part de
+            l&apos;affaire <b>par tranches de 10 %</b> (de 10 % à
+            100 %) : la mise engagée vaut le double de votre
+            souscription d&apos;acompte. Quand le cumul du club atteint
+            100 %, l&apos;affaire est close et se grise : elle n&apos;est
+            plus disponible.
           </li>
           <li>
             Sur une <b>prise de capital</b>, vous investissez jusqu&apos;à{" "}

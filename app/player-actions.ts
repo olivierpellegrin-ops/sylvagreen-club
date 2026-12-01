@@ -20,6 +20,13 @@ import { requirePlayer } from "@/lib/player";
 // Server Actions uniquement, aucune API d'écriture ouverte.
 
 const dealIdSchema = z.string().min(1, "Affaire requise.");
+const percentageSchema = z.coerce
+  .number()
+  .int()
+  .refine(
+    (value) => value >= 10 && value <= 100 && value % 10 === 0,
+    "Part invalide : pourcentage de 10 % à 100 % par tranches de 10."
+  );
 
 function revalidatePlayerPages() {
   revalidatePath("/");
@@ -33,8 +40,12 @@ export async function takePositionAction(formData: FormData): Promise<void> {
   if (!parsed.success) {
     redirect("/");
   }
+  const pct = percentageSchema.safeParse(formData.get("percentage"));
+  if (!pct.success) {
+    redirect("/affaires/" + parsed.data);
+  }
   const { membership } = await requirePlayer();
-  const result = await takePosition(membership.id, parsed.data);
+  const result = await takePosition(membership.id, parsed.data, pct.data);
   revalidatePlayerPages();
   if (!result.ok) {
     // L'écran d'ordre a déjà filtré les cas bloquants ; un échec ici
