@@ -238,7 +238,7 @@ export default async function JoueursPage({
         // en mode simulation — email, téléphone, entrée, consentement.
         email: membership.user.email,
         phone: membership.user.phone ?? "",
-        createdAt: membership.createdAt.toISOString(),
+        createdAt: membership.joinedAt.toISOString(),
         consentAt:
           membership.user.consentAt instanceof Date
             ? membership.user.consentAt.toISOString()
