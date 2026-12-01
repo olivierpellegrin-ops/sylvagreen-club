@@ -2971,3 +2971,58 @@ h1 {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================
+   S9g — Responsive tablette du front-office (demande d'Olivier
+   01/12) : les vues joueur (catalogue, fiche affaire, ordre,
+   portefeuille, bilan, guide, documents, paramètres) doivent
+   tenir et rester lisibles sur tablette. Le portrait (768-834
+   px) reçoit la passe <= 960 px déjà présente, ajustée
+   ci-dessous ; le paysage (1024-1180 px) hérite du cadre
+   1000 px du PC, qui tient déjà. Le back-office animateur
+   reste un écran PC : aucune contrainte ici, test tablette
+   prévu au moment de la mise en production.
+   ============================================================ */
+
+/* Tables financières : défilement horizontal fluide plutôt que
+   débordement du cadre sur écran étroit (tables enveloppées
+   dans .table-wrap ; le journal déroulant prend le même
+   traitement sur l'axe horizontal). */
+
+.table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.journal-wrap {
+  overflow-x: auto;
+}
+
+/* Tablette portrait (<= 960 px) : deux colonnes pour les blocs
+   compacts du portefeuille et les leçons du guide (une seule
+   colonne gaspillerait l'écran large d'une tablette), cadre
+   resserré avec de vraies marges au bord de l'écran. */
+
+@media (max-width: 960px) {
+  .app-frame {
+    margin: 14px 10px;
+  }
+
+  .pos-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .lecon-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Petit écran (<= 640 px, utile à la future PWA mobile) :
+   retour à une seule colonne pour ne pas étouffer les blocs. */
+
+@media (max-width: 640px) {
+  .pos-grid,
+  .lecon-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -117,67 +117,69 @@ export default async function BilanPage() {
             enseignement du guide du jeu).
           </p>
         ) : (
-          <table className="fin-table">
-            <thead>
-              <tr>
-                <th>Affaire</th>
-                <th>Produit</th>
-                <th>Étapes</th>
-                <th className="r">Mise</th>
-                <th className="r">Gains encaissés</th>
-                <th className="r">Résultat</th>
-              </tr>
-            </thead>
-            <tbody>
-              {positions.map((position) => {
-                const type = TYPE_LABELS[position.deal.type] ?? {
-                  label: position.deal.type,
-                  badgeClass: "b-cap",
-                };
-                const encaisse =
-                  encaisseParAffaire.get(position.dealId) ?? 0;
-                const net = encaisse - position.investedCents;
-                const resultat =
-                  position.investedCents > 0
-                    ? (net / position.investedCents) * 100
-                    : 0;
-                return (
-                  <tr key={position.id}>
-                    <td>
-                      {position.deal.name}
-                      {position.deal.isCoupDeCoeur ? (
-                        <span className="star"> ★</span>
-                      ) : null}
-                    </td>
-                    <td>
-                      <span className={`badge ${type.badgeClass}`}>
-                        {type.label}
-                      </span>
-                    </td>
-                    <td>É{position.takenAtStep + 1} → fin</td>
-                    <td className="r">{euros(position.investedCents)}</td>
-                    <td className="r up">+{euros(encaisse)}</td>
-                    <td className="r">
-                      <span className={net >= 0 ? "up" : "down"}>
-                        <b>
-                          {net >= 0 ? "+" : "−"}
-                          {percent(Math.abs(resultat))}
-                        </b>
-                        {position.status === "LOST" ? " (perdue)" : ""}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-              <tr className="total">
-                <td>Trésorerie finale</td>
-                <td colSpan={4}>gains réinvestis au fil de la simulation</td>
-                <td className="r">
-                  <b>{euros(valeurFinale)}</b>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          <div className="table-wrap">
+            <table className="fin-table">
+              <thead>
+                <tr>
+                  <th>Affaire</th>
+                  <th>Produit</th>
+                  <th>Étapes</th>
+                  <th className="r">Mise</th>
+                  <th className="r">Gains encaissés</th>
+                  <th className="r">Résultat</th>
+                </tr>
+              </thead>
+              <tbody>
+                {positions.map((position) => {
+                  const type = TYPE_LABELS[position.deal.type] ?? {
+                    label: position.deal.type,
+                    badgeClass: "b-cap",
+                  };
+                  const encaisse =
+                    encaisseParAffaire.get(position.dealId) ?? 0;
+                  const net = encaisse - position.investedCents;
+                  const resultat =
+                    position.investedCents > 0
+                      ? (net / position.investedCents) * 100
+                      : 0;
+                  return (
+                    <tr key={position.id}>
+                      <td>
+                        {position.deal.name}
+                        {position.deal.isCoupDeCoeur ? (
+                          <span className="star"> ★</span>
+                        ) : null}
+                      </td>
+                      <td>
+                        <span className={`badge ${type.badgeClass}`}>
+                          {type.label}
+                        </span>
+                      </td>
+                      <td>É{position.takenAtStep + 1} → fin</td>
+                      <td className="r">{euros(position.investedCents)}</td>
+                      <td className="r up">+{euros(encaisse)}</td>
+                      <td className="r">
+                        <span className={net >= 0 ? "up" : "down"}>
+                          <b>
+                            {net >= 0 ? "+" : "−"}
+                            {percent(Math.abs(resultat))}
+                          </b>
+                          {position.status === "LOST" ? " (perdue)" : ""}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+                <tr className="total">
+                  <td>Trésorerie finale</td>
+                  <td colSpan={4}>gains réinvestis au fil de la simulation</td>
+                  <td className="r">
+                    <b>{euros(valeurFinale)}</b>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         )}
         <p className="muted small" style={{ margin: "10px 0 0" }}>
           Chaque ligne renvoie au journal complet des flux datés (portefeuille)
@@ -188,22 +190,24 @@ export default async function BilanPage() {
 
       <div className="card" id="classement">
         <h2 className="card-t">Classement du club</h2>
-        <table className="fin-table">
-          <tbody>
-            {classement.map((membre, index) => (
-              <tr key={membre.id} className={membre.id === membership.id ? "me" : ""}>
-                <td className="rank-num">{index + 1}</td>
-                <td>
-                  {membre.user.firstName} {membre.user.lastName}
-                  {membre.id === membership.id ? " (vous)" : ""}
-                </td>
-                <td className="r">
-                  <b>{euros(membre.cashCents)}</b>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-wrap">
+          <table className="fin-table">
+            <tbody>
+              {classement.map((membre, index) => (
+                <tr key={membre.id} className={membre.id === membership.id ? "me" : ""}>
+                  <td className="rank-num">{index + 1}</td>
+                  <td>
+                    {membre.user.firstName} {membre.user.lastName}
+                    {membre.id === membership.id ? " (vous)" : ""}
+                  </td>
+                  <td className="r">
+                    <b>{euros(membre.cashCents)}</b>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <p className="muted small" style={{ margin: "10px 0 0" }}>
           Valeur finale = trésorerie après résolution complète : les positions
           sont soldées, tous les flux sont versés. La trésorerie dormante

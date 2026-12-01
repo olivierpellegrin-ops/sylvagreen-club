@@ -147,44 +147,46 @@ export default async function DocumentsPage() {
               leurs horodatages seront archivés ici, étape par étape.
             </p>
           ) : (
-            <table className="fin-table">
-              <thead>
-                <tr>
-                  <th>Affaire</th>
-                  <th>Prise à</th>
-                  <th className="r">Mise engagée</th>
-                  <th>Confirmée le</th>
-                </tr>
-              </thead>
-              <tbody>
-                {confirmRows.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      <Link href={`/affaires/${row.dealId}`}>
-                        {row.dealName}
-                      </Link>
-                    </td>
-                    <td className="j-date">
-                      É{row.step + 1} · {simDate(row.step * duration)}
-                    </td>
-                    <td className="r">{euros(row.investedCents)}</td>
-                    <td className="j-date" style={{ width: "auto" }}>
-                      {dayFormatter.format(row.confirmedAt)} à{" "}
-                      {timeFormatter.format(row.confirmedAt)}
-                      {row.reconfirmedAt ? (
-                        <>
-                          <br />
-                          <span className="muted small">
-                            reconfirmée le {dayFormatter.format(row.reconfirmedAt)}{" "}
-                            à {timeFormatter.format(row.reconfirmedAt)}
-                          </span>
-                        </>
-                      ) : null}
-                    </td>
+            <div className="table-wrap">
+              <table className="fin-table">
+                <thead>
+                  <tr>
+                    <th>Affaire</th>
+                    <th>Prise à</th>
+                    <th className="r">Mise engagée</th>
+                    <th>Confirmée le</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {confirmRows.map((row) => (
+                    <tr key={row.id}>
+                      <td>
+                        <Link href={`/affaires/${row.dealId}`}>
+                          {row.dealName}
+                        </Link>
+                      </td>
+                      <td className="j-date">
+                        É{row.step + 1} · {simDate(row.step * duration)}
+                      </td>
+                      <td className="r">{euros(row.investedCents)}</td>
+                      <td className="j-date" style={{ width: "auto" }}>
+                        {dayFormatter.format(row.confirmedAt)} à{" "}
+                        {timeFormatter.format(row.confirmedAt)}
+                        {row.reconfirmedAt ? (
+                          <>
+                            <br />
+                            <span className="muted small">
+                              reconfirmée le {dayFormatter.format(row.reconfirmedAt)}{" "}
+                              à {timeFormatter.format(row.reconfirmedAt)}
+                            </span>
+                          </>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           <p className="muted small" style={{ margin: "10px 0 0" }}>
             Chaque prise de position est horodatée en temps réel. Vous
@@ -201,37 +203,39 @@ export default async function DocumentsPage() {
               seront rassemblées ici.
             </p>
           ) : (
-            <table className="fin-table">
-              <thead>
-                <tr>
-                  <th>Affaire</th>
-                  <th>Produit</th>
-                  <th className="r">Note · risque</th>
-                </tr>
-              </thead>
-              <tbody>
-                {dealRows.map((deal) => {
-                  const type =
-                    TYPE_LABELS[deal.type] ??
-                    { label: deal.type, badgeClass: "b-cap" };
-                  return (
-                    <tr key={deal.id}>
-                      <td>
-                        <Link href={`/affaires/${deal.id}`}>{deal.name}</Link>
-                      </td>
-                      <td>
-                        <span className={`badge ${type.badgeClass}`}>
-                          {type.label}
-                        </span>
-                      </td>
-                      <td className="r">
-                        {deal.credibilityNote}/20 · {deal.riskProfile}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <div className="table-wrap">
+              <table className="fin-table">
+                <thead>
+                  <tr>
+                    <th>Affaire</th>
+                    <th>Produit</th>
+                    <th className="r">Note · risque</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dealRows.map((deal) => {
+                    const type =
+                      TYPE_LABELS[deal.type] ??
+                      { label: deal.type, badgeClass: "b-cap" };
+                    return (
+                      <tr key={deal.id}>
+                        <td>
+                          <Link href={`/affaires/${deal.id}`}>{deal.name}</Link>
+                        </td>
+                        <td>
+                          <span className={`badge ${type.badgeClass}`}>
+                            {type.label}
+                          </span>
+                        </td>
+                        <td className="r">
+                          {deal.credibilityNote}/20 · {deal.riskProfile}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
           <p className="muted small" style={{ margin: "10px 0 0" }}>
             La fiche complète (bénéficiaire, montage, timeline) suit
