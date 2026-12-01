@@ -357,16 +357,32 @@ export default async function AffairesPage() {
                           Révéler l&apos;événement suivant
                         </button>
                       </form>
-                    ) : ligne.programmee ? (
+                    ) : null}
+                    {ligne.programmee ? (
+                      <Link
+                        href={`/animation/affaires/editeur?id=${ligne.id}`}
+                        className="bo-btn ghost small"
+                        title="Modifier cette affaire tant qu'elle n'est pas encore passée : calibrage, échéancier et script regénérés."
+                      >
+                        Éditer
+                      </Link>
+                    ) : (
                       <button
                         type="button"
                         className="bo-btn ghost small"
                         disabled
-                        title="Édition d'une affaire existante : brique suivante."
+                        title="Seule une affaire pas encore passée (programmée) peut être éditée : des positions vivent déjà sur les autres."
                       >
                         Éditer
                       </button>
-                    ) : null}
+                    )}
+                    <Link
+                      href={`/animation/affaires/editeur?duplicate=${ligne.id}`}
+                      className="bo-btn ghost small"
+                      title="Créer une copie préremplie de cette affaire, à renommer et ajuster."
+                    >
+                      Dupliquer
+                    </Link>
                     {ligne.fermable ? (
                       <form action={forceCloseDealAction.bind(null, ligne.id)}>
                         <button

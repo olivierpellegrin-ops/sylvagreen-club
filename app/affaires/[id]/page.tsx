@@ -6,7 +6,7 @@ import { removePositionAction } from "@/app/player-actions";
 import { prisma } from "@/lib/db";
 import { euros, percent } from "@/lib/format";
 import { timelineSegments } from "@/lib/engine/projection";
-import { dealProjection, stepStatusOf } from "@/lib/orders";
+import { dealProjection, panierCountOf, stepStartedAtOf, stepStatusOf } from "@/lib/orders";
 import {
   currentStepOf,
   playerStepOf,
@@ -73,9 +73,11 @@ export default async function DealPage({
   const panierCount =
     currentStep === null
       ? 0
-      : await prisma.position.count({
-          where: { membershipId: membership.id, takenAtStep: currentStep },
-        });
+      : await panierCountOf(
+          membership.id,
+          currentStep,
+          stepStartedAtOf(membership.session, currentStep)
+        );
 
   const myPosition =
     deal.positions.find((position) => position.membershipId === membership.id) ??

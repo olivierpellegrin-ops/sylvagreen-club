@@ -6,7 +6,9 @@ import { euros } from "@/lib/format";
 import {
   dealProjection,
   debitedSubscriptionCents,
+  panierCountOf,
   provisionalAvailableCents,
+  stepStartedAtOf,
   stepStatusOf,
 } from "@/lib/orders";
 import {
@@ -139,9 +141,11 @@ export default async function OrderPage({
       ? Math.max(0, ownPosition.investedCents - debited)
       : 0);
 
-  const panierCount = await prisma.position.count({
-    where: { membershipId: membership.id, takenAtStep: currentStep },
-  });
+  const panierCount = await panierCountOf(
+    membership.id,
+    currentStep,
+    stepStartedAtOf(membership.session, currentStep)
+  );
 
   // Règle S10a : part en pourcentage de l'affaire, par tranches de 10.
   // Cumul des souscriptions existantes → pourcentage restant ; les

@@ -1,6 +1,11 @@
 import { prisma } from "@/lib/db";
 import { currentStepOf, playerStepOf, requirePlayer } from "@/lib/player";
-import { provisionalAvailableCents, stepStatusOf } from "@/lib/orders";
+import {
+  panierComplementsOf,
+  provisionalAvailableCents,
+  stepStartedAtOf,
+  stepStatusOf,
+} from "@/lib/orders";
 import { euros } from "@/lib/format";
 import {
   gainsEncaissesCents,
@@ -53,6 +58,11 @@ export default async function CataloguePage() {
 
   // Panier : positions prises au jalon courant, éditables tant que
   // le jalon est ouvert ET que le joueur détient son jeton de saisie.
+  // Passe S10n : les COMPLÉMENTS posés au jalon courant sur des
+  // positions d'un jalon antérieur comptent aussi dans le panier
+  // (une complétion de 10 % = 10 % de plus dans le panier, pas
+  // zéro) — compteur du bandeau et lignes du panier.
+  const stepStart = stepStartedAtOf(membership.session, currentStep ?? 0);
   const panier =
     currentStep === null
       ? []
@@ -61,6 +71,14 @@ export default async function CataloguePage() {
           include: { deal: true },
           orderBy: { confirmedAt: "asc" },
         });
+  const panierComplements =
+    currentStep === null
+      ? []
+      : await panierComplementsOf(
+          membership.id,
+          currentStep,
+          stepStart
+        );
 
   // Marque des cartes : affaires déjà souscrites par le joueur.
   const taken = await prisma.position.findMany({
@@ -123,7 +141,7 @@ export default async function CataloguePage() {
               : "PENDING"
             : playerStep.status
         }
-        positionsCount={panier.length}
+        positionsCount={panier.length + panierComplements.length}
         stepFrozen={stepFrozen}
         confirmedAt={playerStep?.confirmedAt ?? null}
       />
@@ -161,12 +179,21 @@ export default async function CataloguePage() {
         {deadline ? <Chrono deadline={deadline} /> : null}
       </div>
       <Panier
-        positions={panier.map((position) => ({
-          dealId: position.dealId,
-          dealName: position.deal.name,
-          typeLabel: TYPE_LABELS[position.deal.type] ?? position.deal.type,
-          investedCents: position.investedCents,
-        }))}
+        positions={[
+          ...panier.map((position) => ({
+            dealId: position.dealId,
+            dealName: position.deal.name,
+            typeLabel: TYPE_LABELS[position.deal.type] ?? position.deal.type,
+            investedCents: position.investedCents,
+          })),
+          ...panierComplements.map((position) => ({
+            dealId: position.dealId,
+            dealName: position.deal.name,
+            typeLabel: TYPE_LABELS[position.deal.type] ?? position.deal.type,
+            investedCents: position.investedCents,
+            complement: true,
+          })),
+        ]}
         editable={saisieOuverte}
         lockedNote={lockedNote}
       />
