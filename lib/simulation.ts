@@ -287,29 +287,23 @@ export async function resetSimulation(sessionId: string): Promise<ResetResult> {
   });
 }
 
-// Gains encaissés par un joueur : SOMME DES GAINS (retour Olivier,
-// 01/12) — flux versés à ce jour MOINS les souscriptions versées.
-// Les encaissements bruts (kind FLOW seuls) comptaient le capital
-// rendu (VR, sortie) : 501 140 € au lieu de la somme des gains des
-// positions. Montants du journal SIGNÉS : FLOW positifs,
-// SUBSCRIPTION négatifs.
-// Passe S10p (retour Olivier, 01/12) : JAMAIS NÉGATIF, quoi qu'il
-// arrive — le net se calcule PAR AFFAIRE puis est clampé à zéro :
-// en cours de partie une affaire qui n'a pas encore remboursé sa
-// mise n'a ni gain ni perte encaissée (le capital est engagé, pas
-// perdu), et une affaire perdue n'a rien encaissé. Sans ce clamp,
-// la somme globale montrait −109 149 € après la première étape
-// (souscriptions débitées, gains pas encore versés).
+// Gains encaissés par un joueur (RÈGLE DÉFINITIVE, retour Olivier
+// 01/12, 3e itération — ne plus la changer) : CUMUL BRUT DE TOUTES
+// LES RECETTES versées à ce jour par la simulation — chaque loyer,
+// redevance, VR ou sortie encaissé à chaque étape. Complètement
+// INDÉPENDANT des souscriptions ; DOUBLE COMPTAGE VOULU avec la
+// trésorerie : chaque recette rentre à la fois dans la trésorerie
+// et dans ce cumul (la trésorerie sort aussi pour les
+// souscriptions, le cumul des gains n'en sort jamais — c'est un
+// compteur de recettes, pas un solde). Les définitions antérieures
+// (net des souscriptions S10m, puis net clampé par affaire S10p)
+// sont OBSOLÈTES.
 export async function gainsEncaissesCents(membershipId: string): Promise<number> {
-  const parAffaire = await prisma.cashTransaction.groupBy({
-    by: ["dealId"],
-    where: { membershipId, kind: { in: ["FLOW", "SUBSCRIPTION"] } },
+  const aggregate = await prisma.cashTransaction.aggregate({
+    where: { membershipId, kind: "FLOW" },
     _sum: { amountCents: true },
   });
-  return parAffaire.reduce(
-    (total, row) => total + Math.max(0, row._sum.amountCents ?? 0),
-    0
-  );
+  return aggregate._sum.amountCents ?? 0;
 }
 
 // Gains potentiels d'un joueur : flux futurs signés de ses positions
