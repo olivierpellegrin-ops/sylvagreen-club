@@ -62,6 +62,12 @@ export default async function BilanPage() {
   const netParAffaire = new Map<string, number>();
   for (const row of journalParAffaire) {
     const sum = row._sum.amountCents ?? 0;
+    // dealId est nullable au schéma ; une écriture FLOW/SUBSCRIPTION
+    // du moteur est toujours liée à une affaire, les lignes orphelines
+    // (aucune en pratique) ne portent ni gains ni résultat.
+    if (row.dealId === null) {
+      continue;
+    }
     if (row.kind === "FLOW") {
       encaisseParAffaire.set(
         row.dealId,
