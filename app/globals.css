@@ -206,35 +206,44 @@ h1 {
 }
 
 .app-head .who {
-  font-size: 12px;
+  font-size: 15.5px;
   text-align: right;
-  line-height: 1.4;
+  line-height: 1.55;
+  font-weight: 700;
 }
 
 .app-nav {
   display: flex;
-  gap: 2px;
+  gap: 8px;
   background: var(--sg-nav);
-  padding: 0 10px;
+  padding: 10px 12px;
   flex-wrap: wrap;
 }
 
 .app-nav a {
-  color: #a7d9bf;
-  font-size: 12.5px;
-  padding: 9px 14px;
+  flex: 1 1 auto;
+  display: block;
+  text-align: center;
+  color: #c9ecd9;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 13px 16px;
   text-decoration: none;
-  border-bottom: 3px solid transparent;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  white-space: nowrap;
 }
 
 .app-nav a:hover {
   color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .app-nav a.cur {
   color: #ffffff;
-  font-weight: 600;
-  border-bottom-color: var(--sg-mint);
+  font-weight: 800;
+  background: var(--sg-green);
+  border-bottom: 0;
 }
 
 .app-body {
@@ -357,7 +366,7 @@ h1 {
 
 .deal {
   display: grid;
-  grid-template-columns: 56px 1fr 210px 130px;
+  grid-template-columns: 56px 1fr 210px auto;
   gap: 14px;
   align-items: center;
   background: #ffffff;
@@ -473,11 +482,12 @@ h1 {
   background: var(--sg-green);
   color: #ffffff;
   border: 0;
-  border-radius: 9px;
-  padding: 8px 14px;
-  font-weight: 700;
-  font-size: 12.5px;
+  border-radius: 10px;
+  padding: 13px 22px;
+  font-weight: 800;
+  font-size: 15px;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .pbtn:disabled {
@@ -544,6 +554,12 @@ h1 {
   .deal .deal-actions,
   .deal .deal-jauge {
     grid-column: 1 / -1;
+  }
+
+  .deal .deal-actions .pbtn {
+    display: block;
+    width: 100%;
+    text-align: center;
   }
 
   .kv {
@@ -935,8 +951,8 @@ h1 {
 }
 
 .pbtn.big {
-  font-size: 14px;
-  padding: 11px 22px;
+  font-size: 16px;
+  padding: 15px 28px;
 }
 
 /* Lien « position prise » sur une carte affaire. */
