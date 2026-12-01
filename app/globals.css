@@ -2528,6 +2528,28 @@ h1 {
   margin-bottom: 14px;
 }
 
+/* Passe S10r (retour Olivier, 01/12) : la liste des affaires du BO
+   est classée par ordre d'apparition et appelée à s'allonger —
+   hauteur bornée, l'en-tête colle en haut pendant le défilement. */
+.bo-deals-wrap {
+  max-height: 62vh;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--sg-line);
+}
+
+.bo-deals-wrap .fin-table {
+  margin-bottom: 0;
+}
+
+.bo-deals-wrap thead th {
+  position: sticky;
+  top: 0;
+  /* Fond opaque : les lignes défilent sous l'en-tête, la carte BO
+     est blanche. */
+  background: #fff;
+  z-index: 2;
+}
+
 /* Éditeur (BO-10) : trois encadrés côte à côte, table de valeurs
    dérivées, pastilles de script, mini-Gantt à pistes. */
 

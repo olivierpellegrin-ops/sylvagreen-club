@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { positionFlows } from "@/lib/engine/flows";
+import { positionFlows, positionGainsCents } from "@/lib/engine/flows";
 import { euros, percent } from "@/lib/format";
 import {
   HORIZON_MONTHS,
@@ -76,10 +76,11 @@ export default async function JoueurPage({
     currentStepNumber === null ? HORIZON_MONTHS : currentStepNumber * duration;
 
   // KPIs du joueur au présent simulé (mêmes définitions que le
-  // portefeuille joueur : encaissés = CUMUL BRUT des recettes échues
-  // (règle définitive Olivier 01/12, double comptage voulu avec la
-  // trésorerie), potentiels NETS du capital engagé sur les positions
-  // actives vivantes, valeur totale = trésorerie + capital engagé).
+  // portefeuille joueur : encaissés = cumul des recettes échues, la
+  // sortie finale ne comptant que sa part gains — RÈGLE v4,
+  // positionGainsCents, capital rendu exclu ; potentiels NETS du
+  // capital engagé sur les positions actives vivantes, valeur
+  // totale = trésorerie + capital engagé).
   let gainsEncaisses = 0;
   let gainsPotentiels = 0;
   let capitalEngage = 0;
@@ -105,10 +106,15 @@ export default async function JoueurPage({
         if (flow.direction < 0) {
           nonDebite += flow.amountCents;
         }
-      } else if (flow.direction > 0) {
-        gainsEncaisses += flow.amountCents;
       }
     }
+    // Règle v4 : cumul des recettes échues, part gains seule sur
+    // les sorties (capital rendu exclu).
+    gainsEncaisses += positionGainsCents(
+      flows,
+      position.investedCents,
+      nowMonth
+    );
     if (position.status === "ACTIVE") {
       const engage = position.investedCents - nonDebite;
       capitalEngage += engage;
@@ -179,13 +185,6 @@ export default async function JoueurPage({
           <div className="d neutral">réinvestissable</div>
         </div>
         <div className="kpi">
-          <div className="l">Gains encaissés</div>
-          <div className="v">{euros(gainsEncaisses)}</div>
-          <div className={gainsEncaisses > 0 ? "d up" : "d neutral"}>
-            loyers et recettes, cumul de la partie
-          </div>
-        </div>
-        <div className="kpi">
           <div className="l">Gains potentiels</div>
           <div className="v">{euros(gainsPotentiels)}</div>
           <div
@@ -198,6 +197,13 @@ export default async function JoueurPage({
             }
           >
             nets du capital engagé
+          </div>
+        </div>
+        <div className="kpi">
+          <div className="l">Gains encaissés</div>
+          <div className="v">{euros(gainsEncaisses)}</div>
+          <div className={gainsEncaisses > 0 ? "d up" : "d neutral"}>
+            recettes perçues, capital rendu exclu
           </div>
         </div>
         <div className="kpi">

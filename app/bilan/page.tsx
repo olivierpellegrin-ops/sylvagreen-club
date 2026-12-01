@@ -2,9 +2,16 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/db";
+import { positionFlows, positionGainsCents } from "@/lib/engine/flows";
 import { euros, percent } from "@/lib/format";
 import { currentStepOf, requirePlayer } from "@/lib/player";
-import { HORIZON_MONTHS, INITIAL_CASH_CENTS } from "@/lib/simulation";
+import {
+  HORIZON_MONTHS,
+  INITIAL_CASH_CENTS,
+  toEngineDeal,
+  toEngineEntry,
+  toEngineEvent,
+} from "@/lib/simulation";
 
 import PlayerShell from "@/components/player/PlayerShell";
 
@@ -36,32 +43,54 @@ export default async function BilanPage() {
 
   // Toutes les positions du joueur, soldées par la résolution finale
   // (CLOSED = clôturée à l'horizon, LOST = perdue sur événement
-  // déficitaire révélé).
+  // déficitaire révélé). Fin de partie : tout l'échéancier est échu,
+  // nowMonth = l'horizon.
   const positions = await prisma.position.findMany({
     where: { membershipId: membership.id },
-    include: { deal: true },
+    include: { deal: { include: { scheduleEntries: true, events: true } } },
     orderBy: [{ takenAtStep: "asc" }, { confirmedAt: "asc" }],
   });
 
-  // Gains encaissés par affaire (RÈGLE DÉFINITIVE Olivier 01/12) :
-  // CUMUL BRUT des recettes versées par la simulation sur l'affaire
-  // (loyers, redevances, VR, sortie) — indépendant des
-  // souscriptions, double comptage voulu avec la trésorerie. La
-  // colonne « Résultat » reste le résultat signé (recettes − mise,
-  // une affaire perdue y lit sa perte).
-  const gainsParAffaire = await prisma.cashTransaction.groupBy({
-    by: ["dealId"],
-    where: { membershipId: membership.id, kind: "FLOW" },
-    _sum: { amountCents: true },
-  });
+  // Gains encaissés et brut par affaire (RÈGLE DÉFINITIVE v4,
+  // retour Olivier 01/12) : le KPI « Gains encaissés » = cumul des
+  // recettes versées par la simulation sur l'affaire, la sortie
+  // finale (VR, sortie de participation) n'y comptant que sa part
+  // GAINS — le capital rendu va en trésorerie, pas dans les gains
+  // (positionGainsCents, même fonction que tous les écrans). Le
+  // BRUT encaissé reste nécessaire au « Résultat » signé (recettes
+  // − mise, une affaire perdue y lit sa perte). Calculé depuis les
+  // flux moteur par position : fin de partie, les flux échus
+  // redonnent exactement le journal (convention moteur §6.4).
+  const duration = membership.session.stepDurationMonths;
   const encaisseParAffaire = new Map<string, number>();
-  for (const row of gainsParAffaire) {
-    // dealId est nullable au schéma ; une écriture FLOW du moteur
-    // est toujours liée à une affaire (lignes orphelines : aucune en
-    // pratique, ignorées).
-    if (row.dealId !== null) {
-      encaisseParAffaire.set(row.dealId, row._sum.amountCents ?? 0);
+  const gainsEncaissesParAffaire = new Map<string, number>();
+  for (const position of positions) {
+    const flows = positionFlows(
+      toEngineDeal(position.deal),
+      position.deal.scheduleEntries.map(toEngineEntry),
+      position.deal.events
+        .filter((event) => event.isRevealed)
+        .map(toEngineEvent),
+      duration,
+      position.takenAtStep,
+      // Règle S10a : quote-part réelle du joueur.
+      position.investedCents
+    );
+    let brut = 0;
+    for (const flow of flows) {
+      if (flow.direction > 0) {
+        brut += flow.amountCents;
+      }
     }
+    encaisseParAffaire.set(
+      position.dealId,
+      (encaisseParAffaire.get(position.dealId) ?? 0) + brut
+    );
+    gainsEncaissesParAffaire.set(
+      position.dealId,
+      (gainsEncaissesParAffaire.get(position.dealId) ?? 0) +
+        positionGainsCents(flows, position.investedCents, HORIZON_MONTHS)
+    );
   }
 
   // Classement du club : valeur finale = trésorerie (toutes les
@@ -148,6 +177,10 @@ export default async function BilanPage() {
                   };
                   const encaisse =
                     encaisseParAffaire.get(position.dealId) ?? 0;
+                  // Règle v4 : la sortie finale ne compte que sa
+                  // part gains (capital rendu exclu).
+                  const gainEncaisse =
+                    gainsEncaissesParAffaire.get(position.dealId) ?? 0;
                   const net = encaisse - position.investedCents;
                   const resultat =
                     position.investedCents > 0
@@ -168,7 +201,10 @@ export default async function BilanPage() {
                       </td>
                       <td>É{position.takenAtStep + 1} → fin</td>
                       <td className="r">{euros(position.investedCents)}</td>
-                      <td className="r up">+{euros(encaisse)}</td>
+                      <td className="r up">
+                        {gainEncaisse > 0 ? "+" : ""}
+                        {euros(gainEncaisse)}
+                      </td>
                       <td className="r">
                         <span className={net >= 0 ? "up" : "down"}>
                           <b>

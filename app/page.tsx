@@ -87,7 +87,11 @@ export default async function CataloguePage() {
   });
   const takenDealIds = new Set(taken.map((position) => position.dealId));
 
-  const gainsEncaisses = await gainsEncaissesCents(membership.id);
+  const gainsEncaisses = await gainsEncaissesCents(
+    membership.id,
+    currentStep,
+    membership.session.stepDurationMonths
+  );
   const gainsPotentiels = await gainsPotentielsCents(
     membership.id,
     currentStep,
@@ -172,7 +176,7 @@ export default async function CataloguePage() {
             <div className="l">Gains encaissés</div>
             <div className="v">{euros(gainsEncaisses)}</div>
             <div className={gainsEncaisses > 0 ? "d up" : "d neutral"}>
-              loyers et recettes, cumul de la partie
+              recettes perçues, capital rendu exclu
             </div>
           </div>
         </div>

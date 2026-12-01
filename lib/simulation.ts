@@ -1,7 +1,7 @@
 import type { Deal, GameEvent, ScheduleEntry } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
-import { positionFlows } from "@/lib/engine/flows";
+import { positionFlows, positionGainsCents } from "@/lib/engine/flows";
 import type {
   EngineDeal,
   EngineEntry,
@@ -287,23 +287,56 @@ export async function resetSimulation(sessionId: string): Promise<ResetResult> {
   });
 }
 
-// Gains encaissés par un joueur (RÈGLE DÉFINITIVE, retour Olivier
-// 01/12, 3e itération — ne plus la changer) : CUMUL BRUT DE TOUTES
-// LES RECETTES versées à ce jour par la simulation — chaque loyer,
-// redevance, VR ou sortie encaissé à chaque étape. Complètement
-// INDÉPENDANT des souscriptions ; DOUBLE COMPTAGE VOULU avec la
-// trésorerie : chaque recette rentre à la fois dans la trésorerie
-// et dans ce cumul (la trésorerie sort aussi pour les
-// souscriptions, le cumul des gains n'en sort jamais — c'est un
-// compteur de recettes, pas un solde). Les définitions antérieures
-// (net des souscriptions S10m, puis net clampé par affaire S10p)
+// Gains encaissés par un joueur (RÈGLE DÉFINITIVE v4, retour
+// Olivier 01/12, à ne plus changer) : CUMUL DES RECETTES ÉCHUES de
+// la simulation — chaque loyer, redevance, avancement ou dividende
+// perçu à chaque étape, PLUS la part gains des sorties versées :
+// quand une affaire sort (VR, sortie de participation), le flux
+// rend la souscription en même temps que les gains — le CAPITAL
+// RENDU retourne en trésorerie mais ne se comptabilise PAS en
+// gains encaissés (sortie BGI 282 620 € dont 100 000 € de
+// souscription restituée → 182 620 € de gains). Indépendant des
+// souscriptions côté décaissements ; double comptage VOULU avec
+// la trésorerie (chaque recette rentre et en trésorerie et dans
+// ce cumul, qui ne diminue jamais). Calculée depuis les flux
+// moteur par position (positionGainsCents, la même fonction que
+// tous les écrans : une seule source de vérité). Les définitions
+// antérieures (brut intégral S10q, net S10m, net clampé S10p)
 // sont OBSOLÈTES.
-export async function gainsEncaissesCents(membershipId: string): Promise<number> {
-  const aggregate = await prisma.cashTransaction.aggregate({
-    where: { membershipId, kind: "FLOW" },
-    _sum: { amountCents: true },
+export async function gainsEncaissesCents(
+  membershipId: string,
+  currentStep: number | null,
+  stepDurationMonths: number
+): Promise<number> {
+  const positions = await prisma.position.findMany({
+    where: { membershipId },
+    include: { deal: { include: { scheduleEntries: true, events: true } } },
   });
-  return aggregate._sum.amountCents ?? 0;
+
+  // Présent simulé : début de la fenêtre de l'étape courante ; après
+  // le dernier jalon, tout l'échéancier est échu.
+  const nowMonth =
+    currentStep === null ? HORIZON_MONTHS : currentStep * stepDurationMonths;
+
+  let total = 0;
+  for (const position of positions) {
+    total += positionGainsCents(
+      positionFlows(
+        toEngineDeal(position.deal),
+        position.deal.scheduleEntries.map(toEngineEntry),
+        position.deal.events
+          .filter((event) => event.isRevealed)
+          .map(toEngineEvent),
+        stepDurationMonths,
+        position.takenAtStep,
+        // Règle S10a : quote-part réelle du joueur.
+        position.investedCents
+      ),
+      position.investedCents,
+      nowMonth
+    );
+  }
+  return total;
 }
 
 // Gains potentiels d'un joueur : flux futurs signés de ses positions

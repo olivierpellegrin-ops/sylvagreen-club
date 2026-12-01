@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { prisma } from "@/lib/db";
 import { euros, percent } from "@/lib/format";
-import { positionFlows } from "@/lib/engine/flows";
+import { positionFlows, positionGainsCents } from "@/lib/engine/flows";
 import { applyEvents } from "@/lib/engine/transform";
 import { timelineSegments } from "@/lib/engine/projection";
 import { portfolioBars } from "@/lib/engine/staircase";
@@ -223,14 +223,14 @@ export default async function PortefeuillePage() {
 
   // KPIs et journal recalculés depuis les flux moteur (brique S7c) :
   // pas de requête supplémentaire, chiffres garantis cohérents avec
-  // la courbe. Gains encaissés (RÈGLE DÉFINITIVE, retour Olivier
-  // 01/12, 3e itération — ne plus la changer) : CUMUL BRUT DE TOUTES
-  // LES RECETTES ÉCHUES de la simulation — chaque loyer, redevance,
-  // VR ou sortie perçu à chaque étape. Complètement INDÉPENDANT des
-  // souscriptions : c'est un cumul, rien n'en sort jamais. DOUBLE
-  // COMPTAGE VOULU avec la trésorerie : chaque recette rentre À LA
-  // FOIS dans la trésorerie et dans ce cumul (la trésorerie, elle,
-  // sort aussi pour les souscriptions ; les gains encaissés non).
+  // la courbe. Gains encaissés (RÈGLE DÉFINITIVE v4, retour Olivier
+  // 01/12) : CUMUL DES RECETTES ÉCHUES — chaque loyer, redevance ou
+  // dividende perçu à chaque étape, PLUS la part GAINS des sorties
+  // versées : le capital rendu à la sortie (VR, sortie de
+  // participation) va en trésorerie, PAS dans les gains encaissés.
+  // C'est un cumul : rien n'en sort jamais ; double comptage voulu
+  // avec la trésorerie pour les recettes (la trésorerie sort aussi
+  // pour les souscriptions, le cumul n'en sort pas).
   // Gains potentiels = encaissements restant à percevoir sur les
   // positions actives, nets du capital engagé (valorisation du
   // classement, spec §4.3).
@@ -244,6 +244,14 @@ export default async function PortefeuillePage() {
 
   for (const position of positions) {
     const flows = fluxParPosition.get(position.id) ?? [];
+    // Gains encaissés (règle définitive v4) : cumul des recettes
+    // échues, la sortie finale ne comptant que sa part gains (le
+    // capital rendu va en trésorerie, pas dans les gains).
+    gainsEncaisses += positionGainsCents(
+      flows,
+      position.investedCents,
+      nowMonth
+    );
     if (position.status === "ACTIVE") {
       const nonDebite = flows.reduce(
         (total, flow) =>
@@ -276,11 +284,10 @@ export default async function PortefeuillePage() {
       if (flow.month >= nowMonth) {
         continue;
       }
-      // Gains encaissés : cumul brut des recettes échues (règle
-      // définitive Olivier 01/12). Le journal de la boucle reste
-      // signé (les souscriptions s'y lisent en négatif).
+      // Brut encaissé par affaire (blocs et journal uniquement — le
+      // KPI « Gains encaissés » passe par positionGainsCents, la
+      // sortie finale n'y compte que sa part gains, règle v4).
       if (flow.direction > 0) {
-        gainsEncaisses += flow.amountCents;
         encaisseParAffaire.set(
           position.dealId,
           (encaisseParAffaire.get(position.dealId) ?? 0) + flow.amountCents
@@ -616,13 +623,6 @@ export default async function PortefeuillePage() {
             </div>
           </div>
           <div className="kpi">
-            <div className="l">Gains encaissés</div>
-            <div className="v">{euros(gainsEncaisses)}</div>
-            <div className={gainsEncaisses > 0 ? "d up" : "d neutral"}>
-              loyers et recettes, cumul de la partie
-            </div>
-          </div>
-          <div className="kpi">
             <div className="l">Gains potentiels</div>
             <div className="v">{euros(gainsPotentiels)}</div>
             <div
@@ -635,6 +635,13 @@ export default async function PortefeuillePage() {
               }
             >
               nets du capital engagé
+            </div>
+          </div>
+          <div className="kpi">
+            <div className="l">Gains encaissés</div>
+            <div className="v">{euros(gainsEncaisses)}</div>
+            <div className={gainsEncaisses > 0 ? "d up" : "d neutral"}>
+              recettes perçues, capital rendu exclu
             </div>
           </div>
           <div className="kpi">

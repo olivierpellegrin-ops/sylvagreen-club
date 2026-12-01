@@ -7,7 +7,7 @@ import {
   buildClubSignals,
   type SignalMembership,
 } from "@/lib/animation";
-import { positionFlows } from "@/lib/engine/flows";
+import { positionFlows, positionGainsCents } from "@/lib/engine/flows";
 import { euros } from "@/lib/format";
 import {
   HORIZON_MONTHS,
@@ -91,10 +91,9 @@ export default async function JoueursPage({
   // Gains par joueur, recalculés depuis les flux moteur (journal
   // rejoué depuis l'origine à chaque validation : les flux passés =
   // le journal). Une seule passe sur les positions de la session.
-  // « Gains encaissés » (RÈGLE DÉFINITIVE Olivier 01/12) = CUMUL
-  // BRUT des recettes échues (loyers, redevances, VR, sortie) —
-  // indépendant des souscriptions, double comptage voulu avec la
-  // trésorerie.
+  // « Gains encaissés » (RÈGLE DÉFINITIVE v4, Olivier 01/12) =
+  // cumul des recettes échues, la sortie finale ne comptant que sa
+  // part gains (positionGainsCents : capital rendu exclu).
   const encaissePar = new Map<string, number>();
   const potentielPar = new Map<string, number>();
   // Positions par joueur pour l'affichage (nom, coup de cœur, jalon).
@@ -140,10 +139,15 @@ export default async function JoueursPage({
           if (flow.direction < 0) {
             nonDebite += flow.amountCents;
           }
-        } else if (flow.direction > 0) {
-          encaissePar.set(mid, (encaissePar.get(mid) ?? 0) + flow.amountCents);
         }
       }
+      // Règle v4 : cumul des recettes échues, part gains seule sur
+      // les sorties (capital rendu exclu).
+      encaissePar.set(
+        mid,
+        (encaissePar.get(mid) ?? 0) +
+          positionGainsCents(flows, position.investedCents, nowMonth)
+      );
       // Gains potentiels NETS du capital engagé (règle S7f) sur les
       // positions actives vivantes uniquement.
       if (position.status === "ACTIVE" && vivante) {
