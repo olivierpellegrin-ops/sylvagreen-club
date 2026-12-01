@@ -32,12 +32,13 @@ import StepBand from "@/components/player/StepBand";
 // affaire), graphique de valeur et journal de trésorerie. Les gains
 // retombent directement en trésorerie (spec §3.3). Brique S7c
 // (règle actée avec Olivier) : KPI « Valeur totale » = trésorerie +
-// capital engagé (la vraie richesse — enveloppe + net réel), « Gains
-// potentiels » = valorisation du classement (spec §4.3), journal
-// agrégé par étape, affaire et phase. Passe S10p (retour Olivier,
-// 01/12) : « Gains encaissés » = net PAR AFFAIRE clampé à zéro —
-// jamais négatif ; les blocs « potentiel » suivent la même
-// définition NETTE que le KPI (leur somme retombe dessus). Brique S7d : journal trié
+// capital engagé (la vraie richesse), « Gains potentiels » =
+// valorisation du classement (spec §4.3), journal agrégé par étape,
+// affaire et phase. Passe S10q (retour Olivier, 01/12) : « Gains
+// encaissés » = CUMUL BRUT des recettes échues (règle définitive),
+// et la barre du PRÉSENT du graphe est un reflet exact des KPIs et
+// des blocs (trésorerie disponible, capital engagé, potentiels nets).
+// Brique S7d : journal trié
 // strictement par date simulée décroissante. Brique S7e (retour
 // d'Olivier : « on ne voit pas les données ») : le graphique devient
 // un BAR-GRAPHE EMPILO pleine hauteur — une seule colonne par jalon,
@@ -222,15 +223,14 @@ export default async function PortefeuillePage() {
 
   // KPIs et journal recalculés depuis les flux moteur (brique S7c) :
   // pas de requête supplémentaire, chiffres garantis cohérents avec
-  // la courbe. Gains encaissés = SOMME DES GAINS (retour Olivier,
-  // 01/12) : flux versés à ce jour MOINS les souscriptions versées —
-  // les encaissements bruts comptaient le capital rendu (VR, sortie),
-  // pas les gains. Passe S10p (retour Olivier, 01/12) : le net se
-  // calcule PAR AFFAIRE puis est CLAMPÉ à zéro — jamais de gains
-  // encaissés négatifs, quoi qu'il arrive : une affaire qui n'a pas
-  // encore remboursé sa mise n'a ni gain ni perte encaissée (le
-  // capital est engagé, pas perdu), une affaire perdue n'a rien
-  // encaissé. Sans le clamp, la 1re étape affichait −109 149 €.
+  // la courbe. Gains encaissés (RÈGLE DÉFINITIVE, retour Olivier
+  // 01/12, 3e itération — ne plus la changer) : CUMUL BRUT DE TOUTES
+  // LES RECETTES ÉCHUES de la simulation — chaque loyer, redevance,
+  // VR ou sortie perçu à chaque étape. Complètement INDÉPENDANT des
+  // souscriptions : c'est un cumul, rien n'en sort jamais. DOUBLE
+  // COMPTAGE VOULU avec la trésorerie : chaque recette rentre À LA
+  // FOIS dans la trésorerie et dans ce cumul (la trésorerie, elle,
+  // sort aussi pour les souscriptions ; les gains encaissés non).
   // Gains potentiels = encaissements restant à percevoir sur les
   // positions actives, nets du capital engagé (valorisation du
   // classement, spec §4.3).
@@ -244,9 +244,6 @@ export default async function PortefeuillePage() {
 
   for (const position of positions) {
     const flows = fluxParPosition.get(position.id) ?? [];
-    // Net réalisé par affaire au présent simulé (flux signés échus) —
-    // sert au KPI « Gains encaissés » clampé (règle S10p).
-    let realise = 0;
     if (position.status === "ACTIVE") {
       const nonDebite = flows.reduce(
         (total, flow) =>
@@ -279,9 +276,11 @@ export default async function PortefeuillePage() {
       if (flow.month >= nowMonth) {
         continue;
       }
-      // Somme des gains : net des souscriptions versées (flux signés).
-      realise += flow.direction * flow.amountCents;
+      // Gains encaissés : cumul brut des recettes échues (règle
+      // définitive Olivier 01/12). Le journal de la boucle reste
+      // signé (les souscriptions s'y lisent en négatif).
       if (flow.direction > 0) {
+        gainsEncaisses += flow.amountCents;
         encaisseParAffaire.set(
           position.dealId,
           (encaisseParAffaire.get(position.dealId) ?? 0) + flow.amountCents
@@ -304,8 +303,6 @@ export default async function PortefeuillePage() {
       }
       journalGroups.set(key, group);
     }
-    // Règle S10p : gain encaissé PAR AFFAIRE, jamais négatif.
-    gainsEncaisses += Math.max(0, realise);
   }
 
   // Journal agrégé (règle S7d d'Olivier) : trié STRICTEMENT par date
@@ -327,12 +324,11 @@ export default async function PortefeuillePage() {
       amountCents: group.amountCents,
     }));
 
-  // Valeur totale (règle S7c) : trésorerie + capital engagé. C'est
-  // l'enveloppe de départ PLUS le net réel encaissé à ce jour (non
-  // clampé) — attention, ce n'est plus « enveloppe + KPI gains
-  // encaissés » depuis la passe S10p : le KPI est clampé par affaire
-  // pour ne jamais être négatif, la valeur totale reste la vraie
-  // richesse (capital engagé déduit des deux côtés).
+  // Valeur totale (règle S7c) : trésorerie + capital engagé = la
+  // vraie richesse du joueur. Attention : ce n'est PAS « enveloppe +
+  // gains encaissés » — le KPI recettes (S10q) est un cumul brut
+  // indépendant des souscriptions, l'identité ne tient que pour le
+  // net réel (recettes − mises débitées).
   const valeurTotale = membership.cashCents + capitalEngage;
   const perf =
     ((valeurTotale - INITIAL_CASH_CENTS) / INITIAL_CASH_CENTS) * 100;
@@ -470,6 +466,21 @@ export default async function PortefeuillePage() {
   const lastValidatedStep = steps
     .filter((step) => step.status === "CLOSED")
     .reduce<number | null>((max, step) => (max === null || step.step > max ? step.step : max), null);
+  // Passe S10q (retour Olivier, 01/12) : la barre du PRÉSENT — celle
+  // du dernier jalon validé (ou la 1re au jalon T0 en cours) — doit
+  // être le REFLET EXACT des blocs et des KPIs. Le moteur historise
+  // l'état en FIN de fenêtre de chaque jalon et EXCLUT les positions
+  // prises au jalon courant (pas encore débitées) : la barre du
+  // présent affichait donc la trésorerie réelle (91 k€) au lieu de la
+  // disponible (85,6 k€) et des potentiels sans les prises en cours.
+  // On remplace donc ses trois segments par les valeurs mêmes des
+  // KPIs : une seule source de vérité, divergence structurellement
+  // impossible. Les barres suivantes restent des projections (fin
+  // de fenêtre, positions du jalon débitées) et gardent l'invariant
+  // S7f : le total ne bouge qu'à l'entrée sur une affaire ou à la
+  // révélation d'un aléa.
+  const presentBarIndex =
+    currentStep === null ? null : Math.max(0, currentStep - 1);
   const points = portfolioBars({
     initialCashCents: INITIAL_CASH_CENTS,
     stepDurationMonths: duration,
@@ -479,7 +490,18 @@ export default async function PortefeuillePage() {
       takenAtStep: position.takenAtStep,
       flows: fluxParPosition.get(position.id) ?? [],
     })),
-  });
+  }).map((point, index) =>
+    index === presentBarIndex
+      ? {
+          ...point,
+          cashCents: tresoDispo,
+          engagedCents: capitalEngage,
+          potentialCents: gainsPotentiels,
+          // La barre du présent est un état réel, pas une projection.
+          projected: false,
+        }
+      : point
+  );
 
   // Dates simulées : l'horloge de la session part de sa création.
   const sessionStart = membership.session.createdAt;
@@ -597,7 +619,7 @@ export default async function PortefeuillePage() {
             <div className="l">Gains encaissés</div>
             <div className="v">{euros(gainsEncaisses)}</div>
             <div className={gainsEncaisses > 0 ? "d up" : "d neutral"}>
-              nets par affaire, jamais négatifs
+              loyers et recettes, cumul de la partie
             </div>
           </div>
           <div className="kpi">

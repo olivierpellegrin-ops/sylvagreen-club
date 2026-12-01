@@ -76,13 +76,11 @@ export default async function JoueurPage({
     currentStepNumber === null ? HORIZON_MONTHS : currentStepNumber * duration;
 
   // KPIs du joueur au présent simulé (mêmes définitions que le
-  // portefeuille joueur : encaissés = flux versés, potentiels NETS du
-  // capital engagé sur les positions actives vivantes, valeur totale
-  // = trésorerie + capital engagé). Passe S10p (règle Olivier 01/12) :
-  // gains encaissés = net PAR AFFAIRE (flux signés échus) CLAMPÉ à
-  // zéro — jamais négatif, une affaire pas encore remboursée n'a ni
-  // gain ni perte encaissée.
-  const netParAffaire = new Map<string, number>();
+  // portefeuille joueur : encaissés = CUMUL BRUT des recettes échues
+  // (règle définitive Olivier 01/12, double comptage voulu avec la
+  // trésorerie), potentiels NETS du capital engagé sur les positions
+  // actives vivantes, valeur totale = trésorerie + capital engagé).
+  let gainsEncaisses = 0;
   let gainsPotentiels = 0;
   let capitalEngage = 0;
   for (const position of membership.positions) {
@@ -100,7 +98,6 @@ export default async function JoueurPage({
     let futureSigned = 0;
     let nonDebite = 0;
     let vivante = false;
-    let realise = 0;
     for (const flow of flows) {
       if (flow.month >= nowMonth) {
         vivante = true;
@@ -108,16 +105,10 @@ export default async function JoueurPage({
         if (flow.direction < 0) {
           nonDebite += flow.amountCents;
         }
-      } else {
-        realise += flow.direction * flow.amountCents;
+      } else if (flow.direction > 0) {
+        gainsEncaisses += flow.amountCents;
       }
     }
-    // Net PAR AFFAIRE (plusieurs positions possibles sur la même
-    // affaire depuis le complément S10l), clampé au moment de sommer.
-    netParAffaire.set(
-      position.dealId,
-      (netParAffaire.get(position.dealId) ?? 0) + realise
-    );
     if (position.status === "ACTIVE") {
       const engage = position.investedCents - nonDebite;
       capitalEngage += engage;
@@ -129,12 +120,6 @@ export default async function JoueurPage({
 
   const valeurTotale = membership.cashCents + capitalEngage;
   const perf = ((valeurTotale - INITIAL_CASH_CENTS) / INITIAL_CASH_CENTS) * 100;
-  // Règle S10p : clamp PAR AFFAIRE, la somme des gains n'est jamais
-  // négative.
-  const gainsEncaisses = [...netParAffaire.values()].reduce(
-    (total, net) => total + Math.max(0, net),
-    0
-  );
 
   // Statut de saisie au jalon courant (même lecture que la matrice).
   const playerStep =
@@ -197,7 +182,7 @@ export default async function JoueurPage({
           <div className="l">Gains encaissés</div>
           <div className="v">{euros(gainsEncaisses)}</div>
           <div className={gainsEncaisses > 0 ? "d up" : "d neutral"}>
-            nets par affaire, jamais négatifs
+            loyers et recettes, cumul de la partie
           </div>
         </div>
         <div className="kpi">
