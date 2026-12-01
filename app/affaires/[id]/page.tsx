@@ -289,19 +289,48 @@ export default async function DealPage({
           </p>
         ) : (
           <>
-            <div className="tl-bar">
-              {segments.map((segment) => (
-                <div
-                  key={segment.phase}
-                  className={`seg ph-${segment.phase}`}
-                  style={{ width: `${segment.sharePercent}%` }}
-                  title={`${SEGMENT_LABELS[segment.phase]} · mois ${segment.startMonth} à ${segment.endMonth - 1}`}
-                >
-                  {SEGMENT_LABELS[segment.phase]}
-                  {segment.phase === "LOYER" ? ` (${segment.entryCount})` : ""}
+            {/* Ruban proportionnel à l'axe des mois (passe S10c) : chaque
+                phase est positionnée à SON mois réel et large de SA durée
+                réelle. Les périodes creuses (capital bloqué entre la
+                souscription et la sortie, ex. 84 mois sur BGI) restent
+                visibles en fond neutre au lieu d'être tassées à gauche. */}
+            {(() => {
+              const tlTotal = segments.reduce(
+                (max, segment) => Math.max(max, segment.endMonth),
+                0
+              );
+              return (
+                <div className="tl-bar tl-axis">
+                  {segments.map((segment) => {
+                    const span = segment.endMonth - segment.startMonth;
+                    const leftPct = (segment.startMonth / tlTotal) * 100;
+                    const widthPct = Math.max(
+                      1.5,
+                      (span / tlTotal) * 100
+                    );
+                    return (
+                      <div
+                        key={segment.phase}
+                        className={`seg ph-${segment.phase}`}
+                        style={{
+                          left: `${leftPct}%`,
+                          width: `${widthPct}%`,
+                        }}
+                        title={`${SEGMENT_LABELS[segment.phase]} · mois ${segment.startMonth} à ${segment.endMonth - 1}`}
+                      >
+                        {widthPct >= 14
+                          ? `${SEGMENT_LABELS[segment.phase]}${
+                              segment.phase === "LOYER"
+                                ? ` (${segment.entryCount})`
+                                : ""
+                            }`
+                          : ""}
+                      </div>
+                    );
+                  })}
                 </div>
-              ))}
-            </div>
+              );
+            })()}
             <div className="tl-jal">
               {acomptes ? (
                 <span>
