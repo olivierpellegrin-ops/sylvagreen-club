@@ -32,9 +32,12 @@ import StepBand from "@/components/player/StepBand";
 // affaire), graphique de valeur et journal de trésorerie. Les gains
 // retombent directement en trésorerie (spec §3.3). Brique S7c
 // (règle actée avec Olivier) : KPI « Valeur totale » = trésorerie +
-// capital engagé (enveloppe + gains encaissés à ce jour), « Gains
+// capital engagé (la vraie richesse — enveloppe + net réel), « Gains
 // potentiels » = valorisation du classement (spec §4.3), journal
-// agrégé par étape, affaire et phase. Brique S7d : journal trié
+// agrégé par étape, affaire et phase. Passe S10p (retour Olivier,
+// 01/12) : « Gains encaissés » = net PAR AFFAIRE clampé à zéro —
+// jamais négatif ; les blocs « potentiel » suivent la même
+// définition NETTE que le KPI (leur somme retombe dessus). Brique S7d : journal trié
 // strictement par date simulée décroissante. Brique S7e (retour
 // d'Olivier : « on ne voit pas les données ») : le graphique devient
 // un BAR-GRAPHE EMPILO pleine hauteur — une seule colonne par jalon,
@@ -222,9 +225,15 @@ export default async function PortefeuillePage() {
   // la courbe. Gains encaissés = SOMME DES GAINS (retour Olivier,
   // 01/12) : flux versés à ce jour MOINS les souscriptions versées —
   // les encaissements bruts comptaient le capital rendu (VR, sortie),
-  // pas les gains ; gains potentiels = encaissements restant à
-  // percevoir sur les positions actives (valorisation du classement,
-  // spec §4.3).
+  // pas les gains. Passe S10p (retour Olivier, 01/12) : le net se
+  // calcule PAR AFFAIRE puis est CLAMPÉ à zéro — jamais de gains
+  // encaissés négatifs, quoi qu'il arrive : une affaire qui n'a pas
+  // encore remboursé sa mise n'a ni gain ni perte encaissée (le
+  // capital est engagé, pas perdu), une affaire perdue n'a rien
+  // encaissé. Sans le clamp, la 1re étape affichait −109 149 €.
+  // Gains potentiels = encaissements restant à percevoir sur les
+  // positions actives, nets du capital engagé (valorisation du
+  // classement, spec §4.3).
   let gainsEncaisses = 0;
   let gainsPotentiels = 0;
   // Capital engagé : mises des positions actives, moins les acomptes
@@ -235,6 +244,9 @@ export default async function PortefeuillePage() {
 
   for (const position of positions) {
     const flows = fluxParPosition.get(position.id) ?? [];
+    // Net réalisé par affaire au présent simulé (flux signés échus) —
+    // sert au KPI « Gains encaissés » clampé (règle S10p).
+    let realise = 0;
     if (position.status === "ACTIVE") {
       const nonDebite = flows.reduce(
         (total, flow) =>
@@ -268,7 +280,7 @@ export default async function PortefeuillePage() {
         continue;
       }
       // Somme des gains : net des souscriptions versées (flux signés).
-      gainsEncaisses += flow.direction * flow.amountCents;
+      realise += flow.direction * flow.amountCents;
       if (flow.direction > 0) {
         encaisseParAffaire.set(
           position.dealId,
@@ -292,6 +304,8 @@ export default async function PortefeuillePage() {
       }
       journalGroups.set(key, group);
     }
+    // Règle S10p : gain encaissé PAR AFFAIRE, jamais négatif.
+    gainsEncaisses += Math.max(0, realise);
   }
 
   // Journal agrégé (règle S7d d'Olivier) : trié STRICTEMENT par date
@@ -313,8 +327,12 @@ export default async function PortefeuillePage() {
       amountCents: group.amountCents,
     }));
 
-  // Valeur totale (règle S7c) : trésorerie + capital engagé =
-  // enveloppe de départ + gains encaissés à ce jour.
+  // Valeur totale (règle S7c) : trésorerie + capital engagé. C'est
+  // l'enveloppe de départ PLUS le net réel encaissé à ce jour (non
+  // clampé) — attention, ce n'est plus « enveloppe + KPI gains
+  // encaissés » depuis la passe S10p : le KPI est clampé par affaire
+  // pour ne jamais être négatif, la valeur totale reste la vraie
+  // richesse (capital engagé déduit des deux côtés).
   const valeurTotale = membership.cashCents + capitalEngage;
   const perf =
     ((valeurTotale - INITIAL_CASH_CENTS) / INITIAL_CASH_CENTS) * 100;
@@ -346,14 +364,24 @@ export default async function PortefeuillePage() {
         : Math.min(100, Math.round((nowRelatif / dureeTotale) * 100));
 
     const encaisse = encaisseParAffaire.get(deal.id) ?? 0;
-    const potentiel =
-      (fluxParPosition.get(position.id) ?? []).reduce(
-        (total, flow) =>
-          flow.month >= nowMonth && flow.direction > 0
-            ? total + flow.amountCents
-            : total,
-        0
-      );
+    // Potentiel NET du capital engagé (passe S10p) : même définition
+    // que le KPI « Gains potentiels » — les flux futurs rendent le
+    // capital en même temps que les gains, le brut (+282 620 sur la
+    // sortie d'une mise de 100 000 €) ne se lit pas comme un gain et
+    // la somme des blocs ne retombait pas sur le KPI.
+    let potentielNet = 0;
+    let nonDebite = 0;
+    for (const flow of fluxParPosition.get(position.id) ?? []) {
+      if (flow.month >= nowMonth) {
+        if (flow.direction < 0) {
+          nonDebite += flow.amountCents;
+        }
+        potentielNet += flow.direction * flow.amountCents;
+      }
+    }
+    if (position.status === "ACTIVE") {
+      potentielNet -= position.investedCents - nonDebite;
+    }
 
     // Statut au présent simulé : phase de l'affaire en cours, retard
     // détecté par comparaison échéancier de base vs transformé.
@@ -417,9 +445,9 @@ export default async function PortefeuillePage() {
       const net = encaisse - position.investedCents;
       gainClass = net >= 0 ? "up" : "down";
       gainLabel = net >= 0 ? `+${euros(net)}` : `−${euros(-net)}`;
-    } else if (potentiel > 0) {
+    } else if (potentielNet > 0) {
       gainClass = "up";
-      gainLabel = `potentiel +${euros(potentiel)}`;
+      gainLabel = `potentiel +${euros(potentielNet)}`;
     }
 
     return {
@@ -569,7 +597,7 @@ export default async function PortefeuillePage() {
             <div className="l">Gains encaissés</div>
             <div className="v">{euros(gainsEncaisses)}</div>
             <div className={gainsEncaisses > 0 ? "d up" : "d neutral"}>
-              versés en trésorerie
+              nets par affaire, jamais négatifs
             </div>
           </div>
           <div className="kpi">

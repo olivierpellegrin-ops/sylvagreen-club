@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import AutoRefresh from "@/components/animation/AutoRefresh";
+import ResetSentinel from "@/components/player/ResetSentinel";
 
 // Cadre applicatif joueur (maquette FO-1) : bandeau SylvaGreen Club,
 // identite du joueur, navigation a cinq onglets, corps de page.
@@ -50,6 +51,9 @@ export default function PlayerShell({
           temps réel). L'état client (choix de part FO-3) survit au
           router.refresh. */}
       <AutoRefresh intervalMs={10000} />
+      {/* Passe S10p : reset de la simulation par l'animateur = tous
+          les écrans joueur reviennent au catalogue (≤ 10 s). */}
+      <ResetSentinel />
       <header className="app-head">
         <div className="logo">
           SylvaGreen <span>Club</span>
