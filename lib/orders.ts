@@ -390,7 +390,10 @@ export async function takePosition(
       where: { id: deal.id },
       data: { status: "CLOSED" },
     });
-  } else if (deal.status === "CLOSED") {
+  } else {
+    // Sous le montant cible : l'affaire est (re)ouverte — idempotent
+    // quand elle était déjà OPEN, nécessaire si le joueur venait de
+    // baisser un pourcentage qui avait complété l'affaire.
     await prisma.deal.update({
       where: { id: deal.id },
       data: { status: "OPEN" },
