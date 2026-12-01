@@ -172,7 +172,7 @@ export default async function CataloguePage() {
             <div className="l">Gains encaissés</div>
             <div className="v">{euros(gainsEncaisses)}</div>
             <div className={gainsEncaisses > 0 ? "d up" : "d neutral"}>
-              versés en trésorerie
+              nets par affaire, jamais négatifs
             </div>
           </div>
         </div>

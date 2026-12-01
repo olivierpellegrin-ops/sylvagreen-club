@@ -134,6 +134,14 @@ model ClubSession {
   stepEndsAt        DateTime?
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
+  // Passe S10p : horodatage du dernier reset de simulation par
+  // l'animateur. Les écrans joueurs comparent ce marqueur à leur
+  // dernière valeur vue : différent = la partie a été remise à zéro,
+  // chaque joueur est ramené au catalogue (≤ 10 s, polling AutoRefresh).
+  // Null = jamais réinitialisée (pas de redirection). Ne pas utiliser
+  // updatedAt pour ça : le chrono le toucherait et téléporterait les
+  // joueurs en cours de partie.
+  resetAt           DateTime?
   memberships       Membership[]
   deals             Deal[]
   sessionSteps      SessionStep[]

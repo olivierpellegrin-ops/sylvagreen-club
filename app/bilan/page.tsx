@@ -43,14 +43,43 @@ export default async function BilanPage() {
     orderBy: [{ takenAtStep: "asc" }, { confirmedAt: "asc" }],
   });
 
-  // Gains encaissés par affaire (journal : flux positifs versés).
-  const gainsParAffaire = await prisma.cashTransaction.groupBy({
-    by: ["dealId"],
-    where: { membershipId: membership.id, kind: "FLOW" },
+  // Journal par affaire (fin de partie) : encaissements bruts FLOW
+  // (pour le « Résultat », signé) ET net FLOW+SUBSCRIPTION par
+  // affaire. Passe S10p (règle Olivier 01/12) : la colonne « Gains
+  // encaissés » affiche le NET PAR AFFAIRE CLAMPÉ à zéro — jamais de
+  // gains négatifs, quoi qu'il arrive ; une affaire perdue n'a rien
+  // encaissé (0 €), le capital rendu (VR, sortie) ne compte pas
+  // comme un gain.
+  const journalParAffaire = await prisma.cashTransaction.groupBy({
+    by: ["dealId", "kind"],
+    where: {
+      membershipId: membership.id,
+      kind: { in: ["FLOW", "SUBSCRIPTION"] },
+    },
     _sum: { amountCents: true },
   });
-  const encaisseParAffaire = new Map(
-    gainsParAffaire.map((row) => [row.dealId, row._sum.amountCents ?? 0])
+  const encaisseParAffaire = new Map<string, number>();
+  const netParAffaire = new Map<string, number>();
+  for (const row of journalParAffaire) {
+    const sum = row._sum.amountCents ?? 0;
+    // dealId est nullable au schéma ; une écriture FLOW/SUBSCRIPTION
+    // du moteur est toujours liée à une affaire, les lignes orphelines
+    // (aucune en pratique) ne portent ni gains ni résultat.
+    if (row.dealId === null) {
+      continue;
+    }
+    if (row.kind === "FLOW") {
+      encaisseParAffaire.set(
+        row.dealId,
+        (encaisseParAffaire.get(row.dealId) ?? 0) + sum
+      );
+    }
+    netParAffaire.set(row.dealId, (netParAffaire.get(row.dealId) ?? 0) + sum);
+  }
+  const gainsEncaissesParAffaire = new Map<string, number>(
+    [...netParAffaire].map(
+      ([dealId, net]): [string, number] => [dealId, Math.max(0, net)]
+    )
   );
 
   // Classement du club : valeur finale = trésorerie (toutes les
@@ -137,6 +166,9 @@ export default async function BilanPage() {
                   };
                   const encaisse =
                     encaisseParAffaire.get(position.dealId) ?? 0;
+                  // Règle S10p : gains encaissés = net clampé ≥ 0.
+                  const gainEncaisse =
+                    gainsEncaissesParAffaire.get(position.dealId) ?? 0;
                   const net = encaisse - position.investedCents;
                   const resultat =
                     position.investedCents > 0
@@ -157,7 +189,10 @@ export default async function BilanPage() {
                       </td>
                       <td>É{position.takenAtStep + 1} → fin</td>
                       <td className="r">{euros(position.investedCents)}</td>
-                      <td className="r up">+{euros(encaisse)}</td>
+                      <td className="r up">
+                        {gainEncaisse > 0 ? "+" : ""}
+                        {euros(gainEncaisse)}
+                      </td>
                       <td className="r">
                         <span className={net >= 0 ? "up" : "down"}>
                           <b>

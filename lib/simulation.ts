@@ -271,7 +271,10 @@ export async function resetSimulation(sessionId: string): Promise<ResetResult> {
     });
     await tx.clubSession.update({
       where: { id: sessionId },
-      data: { stepEndsAt: null },
+      // Passe S10p : marqueur de reset — les écrans joueurs qui
+      // l'observent (ResetSentinel) renvoient chacun leur hôte au
+      // catalogue, toutes pages confondues.
+      data: { stepEndsAt: null, resetAt: new Date() },
     });
 
     return {
@@ -289,13 +292,24 @@ export async function resetSimulation(sessionId: string): Promise<ResetResult> {
 // Les encaissements bruts (kind FLOW seuls) comptaient le capital
 // rendu (VR, sortie) : 501 140 € au lieu de la somme des gains des
 // positions. Montants du journal SIGNÉS : FLOW positifs,
-// SUBSCRIPTION négatifs — la somme nette est le gain encaissé.
+// SUBSCRIPTION négatifs.
+// Passe S10p (retour Olivier, 01/12) : JAMAIS NÉGATIF, quoi qu'il
+// arrive — le net se calcule PAR AFFAIRE puis est clampé à zéro :
+// en cours de partie une affaire qui n'a pas encore remboursé sa
+// mise n'a ni gain ni perte encaissée (le capital est engagé, pas
+// perdu), et une affaire perdue n'a rien encaissé. Sans ce clamp,
+// la somme globale montrait −109 149 € après la première étape
+// (souscriptions débitées, gains pas encore versés).
 export async function gainsEncaissesCents(membershipId: string): Promise<number> {
-  const aggregate = await prisma.cashTransaction.aggregate({
+  const parAffaire = await prisma.cashTransaction.groupBy({
+    by: ["dealId"],
     where: { membershipId, kind: { in: ["FLOW", "SUBSCRIPTION"] } },
     _sum: { amountCents: true },
   });
-  return aggregate._sum.amountCents ?? 0;
+  return parAffaire.reduce(
+    (total, row) => total + Math.max(0, row._sum.amountCents ?? 0),
+    0
+  );
 }
 
 // Gains potentiels d'un joueur : flux futurs signés de ses positions

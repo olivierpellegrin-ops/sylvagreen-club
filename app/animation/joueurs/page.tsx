@@ -91,7 +91,10 @@ export default async function JoueursPage({
   // Gains par joueur, recalculés depuis les flux moteur (journal
   // rejoué depuis l'origine à chaque validation : les flux passés =
   // le journal). Une seule passe sur les positions de la session.
-  const encaissePar = new Map<string, number>();
+  // Passe S10p (règle Olivier 01/12) : « Gains encaissés » = net
+  // PAR AFFAIRE (flux signés échus) CLAMPÉ à zéro — jamais négatif ;
+  // une affaire pas encore remboursée n'a ni gain ni perte encaissée.
+  const netParJoueurAffaire = new Map<string, Map<string, number>>();
   const potentielPar = new Map<string, number>();
   // Positions par joueur pour l'affichage (nom, coup de cœur, jalon).
   const positionsPar = new Map<
@@ -129,6 +132,7 @@ export default async function JoueursPage({
       let futureSigned = 0;
       let nonDebite = 0;
       let vivante = false;
+      let realise = 0;
       for (const flow of flows) {
         if (flow.month >= nowMonth) {
           vivante = true;
@@ -136,10 +140,13 @@ export default async function JoueursPage({
           if (flow.direction < 0) {
             nonDebite += flow.amountCents;
           }
-        } else if (flow.direction > 0) {
-          encaissePar.set(mid, (encaissePar.get(mid) ?? 0) + flow.amountCents);
+        } else {
+          realise += flow.direction * flow.amountCents;
         }
       }
+      const netParAffaire = netParJoueurAffaire.get(mid) ?? new Map<string, number>();
+      netParAffaire.set(deal.id, (netParAffaire.get(deal.id) ?? 0) + realise);
+      netParJoueurAffaire.set(mid, netParAffaire);
       // Gains potentiels NETS du capital engagé (règle S7f) sur les
       // positions actives vivantes uniquement.
       if (position.status === "ACTIVE" && vivante) {
@@ -147,6 +154,20 @@ export default async function JoueursPage({
         potentielPar.set(mid, (potentielPar.get(mid) ?? 0) + futureSigned - engage);
       }
     }
+  }
+
+  // Somme des gains nets par joueur : clamp PAR AFFAIRE d'abord, la
+  // somme ensuite — une affaire déficitaire ne creuse jamais le
+  // total en dessous de ce que les autres affaires ont rapporté.
+  const encaissePar = new Map<string, number>();
+  for (const [mid, netParAffaire] of netParJoueurAffaire) {
+    encaissePar.set(
+      mid,
+      [...netParAffaire.values()].reduce(
+        (total, net) => total + Math.max(0, net),
+        0
+      )
+    );
   }
 
   // Signaux de saisie au jalon courant : alimentent les alertes
