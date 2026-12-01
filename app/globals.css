@@ -1913,7 +1913,7 @@ h1 {
 .ed-ev {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
+  align-items: flex-end;
   gap: 10px;
   padding: 8px 0;
   border-bottom: 1px dashed var(--sg-line);
