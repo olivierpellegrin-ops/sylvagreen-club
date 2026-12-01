@@ -190,12 +190,13 @@ export async function panierCountOf(
 }
 
 // Positions d'un jalon antérieur complétées pendant le jalon courant
-// (lignes « complément » du panier du catalogue).
+// (lignes « complément » du panier du catalogue), avec leur affaire
+// incluse (nom et type pour l'affichage).
 export async function panierComplementsOf(
   membershipId: string,
   currentStep: number,
   since: Date
-): Promise<Position[]> {
+): Promise<(Position & { deal: Deal })[]> {
   return prisma.position.findMany({
     where: {
       membershipId,
