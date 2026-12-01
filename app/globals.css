@@ -902,6 +902,47 @@ h1 {
   color: #ffffff;
 }
 
+/* Règle S10a (01/12) : dix boutons de pourcentage occupant toute la
+   largeur du cadre, tactiles, gros et lisibles sur tablette. */
+
+.part-pct {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pct-btn {
+  font: inherit;
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--sg-green-dark);
+  background: var(--sg-green-light);
+  border: 2px solid var(--sg-line);
+  border-radius: 10px;
+  padding: 13px 4px;
+  cursor: pointer;
+  text-decoration: none;
+  text-align: center;
+}
+
+.pct-btn.on {
+  background: var(--sg-green);
+  border-color: var(--sg-green);
+  color: #ffffff;
+}
+
+.pct-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+@media (max-width: 960px) {
+  .part-pct {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
+
 .ordre-recap {
   background: var(--sg-green-light);
   border-color: #b7e4c9;

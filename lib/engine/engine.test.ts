@@ -113,6 +113,44 @@ describe("part de souscripteur", () => {
   });
 });
 
+describe("Règle S10a : part en pourcentage de l'affaire", () => {
+  const base = positionFlows(lesbats, creditBailEntries(), [], D, 0);
+
+  it("double tous les flux pour une part de 20 % (shareCents = 2 parts)", () => {
+    // Une part = 10 % de l'affaire (720 000 cents de souscription).
+    const doubled = positionFlows(
+      lesbats,
+      creditBailEntries(),
+      [],
+      D,
+      0,
+      1_440_000
+    );
+    expect(doubled).toHaveLength(base.length);
+    const baseSum = base.reduce((sum, f) => sum + f.amountCents * f.direction, 0);
+    const doubledSum = doubled.reduce((sum, f) => sum + f.amountCents * f.direction, 0);
+    expect(doubledSum).toBe(2 * baseSum);
+  });
+
+  it("une part de 100 % emporte l'affaire entière (souscription = acompte complet)", () => {
+    const full = positionFlows(
+      lesbats,
+      creditBailEntries(),
+      [],
+      D,
+      0,
+      7_200_000
+    );
+    const acomptes = full.filter((flow) => flow.phase === "ACOMPTE");
+    expect(acomptes.reduce((sum, f) => sum + f.amountCents, 0)).toBe(7_200_000);
+  });
+
+  it("retombe sur la part fixe de l'affaire quand shareCents est omis", () => {
+    const omitted = positionFlows(lesbats, creditBailEntries(), [], D, 0);
+    expect(omitted).toEqual(base);
+  });
+});
+
 describe("Lesbats nominal (référence crédit-bail)", () => {
   const flows = positionFlows(lesbats, creditBailEntries(), [], D, 0);
 

@@ -5,7 +5,7 @@ import { removePositionAction } from "@/app/player-actions";
 
 import { prisma } from "@/lib/db";
 import { euros, percent } from "@/lib/format";
-import { maxSubscribers, timelineSegments } from "@/lib/engine/projection";
+import { timelineSegments } from "@/lib/engine/projection";
 import { dealProjection, stepStatusOf } from "@/lib/orders";
 import {
   currentStepOf,
@@ -149,11 +149,19 @@ export default async function DealPage({
     myPosition === null;
 
   const subscribers = deal.positions.length;
-  const maxSubs = maxSubscribers(
-    deal.targetAmountCents,
-    deal.partPerSubscriberCents
+  // Complétion en pourcentage du montant cible (règle S10a) :
+  // cumul des souscriptions des joueurs, par tranches de 10 %.
+  const souscritCents = deal.positions.reduce(
+    (sum, position) => sum + position.investedCents,
+    0
   );
-  const ratio = Math.min(100, Math.round((subscribers / maxSubs) * 100));
+  const ratio =
+    deal.targetAmountCents > 0
+      ? Math.min(
+          100,
+          Math.round((souscritCents / deal.targetAmountCents) * 100)
+        )
+      : 0;
 
   const type = TYPE_LABELS[deal.type] ?? {
     label: deal.type,
@@ -199,8 +207,8 @@ export default async function DealPage({
           </div>
           <div className="s">
             TRI visé {percent(deal.expectedTriPercent)} · risque{" "}
-            {deal.riskProfile} · durée {deal.durationMonths} mois · places{" "}
-            {subscribers}/{maxSubs} souscrites
+            {deal.riskProfile} · durée {deal.durationMonths} mois ·
+            souscription à {ratio} %
           </div>
         </div>
         <div className="fiche-cta">
@@ -253,19 +261,19 @@ export default async function DealPage({
                   ? "(montant de la levée)"
                   : ""}
             </dd>
-            <dt>Part par souscripteur</dt>
-            <dd>{euros(deal.partPerSubscriberCents)}</dd>
-            <dt>Places offertes</dt>
+            <dt>Tranche de souscription</dt>
             <dd>
-              {maxSubs} souscripteurs ({percent(100 / maxSubs)} de
-              l&apos;acompte par part)
+              {euros(deal.partPerSubscriberCents)} (10 % de l&apos;affaire,
+              règle du jeu)
             </dd>
-            <dt>Souscription</dt>
+            <dt>Souscription du club</dt>
             <dd>
               <span className="jauge" style={{ display: "inline-block", width: "160px", verticalAlign: "middle", marginRight: "8px" }}>
                 <i style={{ width: `${ratio}%` }} />
               </span>
-              {subscribers}/{maxSubs}
+              {ratio} % · {subscribers} joueur
+              {subscribers > 1 ? "s" : ""} engagé
+              {subscribers > 1 ? "s" : ""}
             </dd>
           </dl>
         </div>

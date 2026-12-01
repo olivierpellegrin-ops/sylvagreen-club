@@ -147,7 +147,10 @@ export async function resolveCurrentStep(
         entries,
         revealedEvents,
         duration,
-        position.takenAtStep
+        position.takenAtStep,
+        // Règle S10a : quote-part réelle du joueur (souscription
+        // correspondant au pourcentage choisi à la prise d'ordre).
+        position.investedCents
       );
       for (const flow of flows) {
         if (flow.month >= throughMonth) continue;
@@ -315,7 +318,9 @@ export async function gainsPotentielsCents(
       entries,
       events,
       stepDurationMonths,
-      position.takenAtStep
+      position.takenAtStep,
+      // Règle S10a : quote-part réelle du joueur.
+      position.investedCents
     );
     let futureSigned = 0;
     let nonDebite = 0;

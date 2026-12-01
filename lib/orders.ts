@@ -3,7 +3,6 @@ import type { Deal, GameEvent, ScheduleEntry } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { positionFlows } from "@/lib/engine/flows";
 import {
-  maxSubscribers,
   summarizeFlows,
   type ProjectionSummary,
 } from "@/lib/engine/projection";
@@ -32,7 +31,10 @@ export function dealProjection(
   entries: readonly ScheduleEntry[],
   events: readonly GameEvent[],
   stepDurationMonths: number,
-  takenAtStep: number
+  takenAtStep: number,
+  // Règle S10a : quote-part du joueur (souscription correspondant au
+  // pourcentage choisi). Omise = part fixe historique de l'affaire.
+  shareCents?: number
 ): { flows: EngineFlow[]; summary: ProjectionSummary } {
   const engineEntries = entries.map(toEngineEntry);
   const engineEvents = events
@@ -43,7 +45,8 @@ export function dealProjection(
     engineEntries,
     engineEvents,
     stepDurationMonths,
-    takenAtStep
+    takenAtStep,
+    shareCents
   );
   return { flows, summary: summarizeFlows(flows) };
 }
@@ -210,7 +213,10 @@ export type TakePositionResult =
 // l'entrée du joueur ne lui est pas due : garde du moteur).
 export async function takePosition(
   membershipId: string,
-  dealId: string
+  dealId: string,
+  // Règle S10a (01/12, Olivier) : part de l'affaire choisie par le
+  // joueur, en pourcentage par tranches de 10 (10 → 100 %).
+  percentage: number
 ): Promise<TakePositionResult> {
   const membership = await prisma.membership.findUnique({
     where: { id: membershipId },
@@ -271,14 +277,37 @@ export async function takePosition(
       reason: "Vous avez déjà pris position sur cette affaire.",
     };
   }
-  const max = maxSubscribers(
-    deal.targetAmountCents,
-    deal.partPerSubscriberCents
-  );
-  if (deal.positions.length >= max) {
+  // Cumul des souscriptions en euros (S10a) : la complétion de
+  // l'affaire est un pourcentage du montant cible, plus un nombre de
+  // souscripteurs. Un joueur peut prendre jusqu'à 100 % de l'affaire.
+  const validPercentage =
+    Number.isInteger(percentage) &&
+    percentage >= 10 &&
+    percentage <= 100 &&
+    percentage % 10 === 0;
+  if (!validPercentage) {
     return {
       ok: false,
-      reason: "Affaire close : toutes les parts sont souscrites.",
+      reason:
+        "Part invalide : choisissez un pourcentage de l'affaire par tranches de 10 %.",
+    };
+  }
+  const souscritCents = deal.positions.reduce(
+    (sum, position) => sum + position.investedCents,
+    0
+  );
+  const shareCents = Math.round(
+    (deal.targetAmountCents * percentage) / 100
+  );
+  const remainingCents = deal.targetAmountCents - souscritCents;
+  if (shareCents > remainingCents) {
+    const remainingPct = Math.max(
+      0,
+      Math.floor((remainingCents * 10) / deal.targetAmountCents) * 10
+    );
+    return {
+      ok: false,
+      reason: `Affaire déjà souscrite : il ne reste que ${remainingPct} % à prendre.`,
     };
   }
 
@@ -287,7 +316,8 @@ export async function takePosition(
     deal.scheduleEntries,
     deal.events,
     membership.session.stepDurationMonths,
-    currentStep
+    currentStep,
+    shareCents
   );
   if (summary.subscriptionCents <= 0) {
     return {
@@ -328,9 +358,10 @@ export async function takePosition(
     };
   }
 
-  // Cumul des souscriptions (spec §3.3) : la dernière part ferme
-  // l'affaire — acompte à 100 %, affaire close, grisée au catalogue.
-  if (deal.positions.length + 1 >= max) {
+  // Cumul des souscriptions (S10a) : l'affaire se ferme quand le
+  // montant cible est atteint à 100 % — acompte complet, affaire
+  // close, grisée au catalogue.
+  if (souscritCents + summary.subscriptionCents >= deal.targetAmountCents) {
     await prisma.deal.update({
       where: { id: deal.id },
       data: { status: "CLOSED" },
@@ -376,14 +407,15 @@ export async function removePosition(
   await prisma.position.delete({ where: { id: position.id } });
 
   // Si l'affaire avait été fermée par le remplissage complet, la part
-  // libérée la rend à nouveau souscriptible.
-  const max = maxSubscribers(
-    position.deal.targetAmountCents,
-    position.deal.partPerSubscriberCents
-  );
+  // libérée la rend à nouveau souscriptible (S10a : le cumul en euros
+  // repasse sous le montant cible).
+  const souscritCents = position.deal.positions.reduce(
+    (sum, position) => sum + position.investedCents,
+    0
+  ) - position.investedCents;
   if (
     position.deal.status === "CLOSED" &&
-    position.deal.positions.length - 1 < max
+    souscritCents < position.deal.targetAmountCents
   ) {
     await prisma.deal.update({
       where: { id: position.deal.id },

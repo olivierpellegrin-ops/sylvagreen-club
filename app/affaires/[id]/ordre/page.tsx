@@ -1,11 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { takePositionAction } from "@/app/player-actions";
-
 import { prisma } from "@/lib/db";
-import { euros, percent } from "@/lib/format";
-import { maxSubscribers } from "@/lib/engine/projection";
+import { euros } from "@/lib/format";
 import {
   dealProjection,
   provisionalAvailableCents,
@@ -19,14 +16,14 @@ import {
 
 import PlayerShell from "@/components/player/PlayerShell";
 import StepBand from "@/components/player/StepBand";
+import PartChoice, { type PartOption } from "@/components/player/PartChoice";
 
-// Écran FO-3 (maquette) : passation d'ordre en trois clics — choisir
-// l'affaire, la part, confirmer. Le ticket est déterminé par
-// l'affaire, pas par le joueur (part fixe, spec §3.3) : une part
-// unique par joueur et par affaire. Le récapitulatif du montage est
-// calculé par le moteur de simulation sur l'échéancier courant
-// (événements révélés uniquement) — les valeurs affichées et le
-// journal de trésorerie viennent du même calcul (spec §6.4).
+// Écran FO-3 : passation d'ordre — choisir l'affaire, sa part en
+// pourcentage (règle S10a, 01/12 : tranches de 10 %, de 10 % à 100 %
+// de l'affaire), confirmer. Le récapitulatif du montage est calculé par
+// le moteur de simulation sur l'échéancier courant (événements révélés
+// uniquement) — les valeurs affichées et le journal de trésorerie
+// viennent du même calcul (spec §6.4).
 
 const TYPE_LABELS: Record<string, { label: string; badgeClass: string }> = {
   CREDIT_BAIL: { label: "Crédit-bail", badgeClass: "b-cb" },
@@ -89,24 +86,56 @@ export default async function OrderPage({
     redirect(`/affaires/${id}`);
   }
 
-  const summary = projection.summary;
   const available = await provisionalAvailableCents(
     membership.id,
     membership.cashCents,
     currentStep
   );
-  const remainingAfterOrder = available - summary.subscriptionCents;
-  const insufficient = remainingAfterOrder < 0;
 
   const panierCount = await prisma.position.count({
     where: { membershipId: membership.id, takenAtStep: currentStep },
   });
 
-  const maxSubs = maxSubscribers(
-    deal.targetAmountCents,
-    deal.partPerSubscriberCents
+  // Règle S10a : part en pourcentage de l'affaire, par tranches de 10.
+  // Cumul des souscriptions existantes → pourcentage restant ; les
+  // tranches au-delà sont désactivées. Une projection par tranche est
+  // calculée par le moteur (mêmes chiffres que le journal, spec §6.4).
+  const souscritCents = deal.positions.reduce(
+    (sum, position) => sum + position.investedCents,
+    0
   );
-  const subscribers = deal.positions.length;
+  const remainingCents = Math.max(0, deal.targetAmountCents - souscritCents);
+  const souscritPct =
+    deal.targetAmountCents > 0
+      ? Math.min(100, Math.round((souscritCents / deal.targetAmountCents) * 100))
+      : 0;
+  const remainingPct = 100 - souscritPct;
+
+  const options: PartOption[] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(
+    (pct) => {
+      const shareCents = Math.round((deal.targetAmountCents * pct) / 100);
+      const { summary: optionSummary } = dealProjection(
+        deal,
+        deal.scheduleEntries,
+        deal.events,
+        duration,
+        currentStep,
+        shareCents
+      );
+      return {
+        pct,
+        subscriptionCents: optionSummary.subscriptionCents,
+        encaissementsCents: optionSummary.encaissementsCents,
+        gainCents: optionSummary.gainCents,
+        lastFlowMonth: optionSummary.lastFlowMonth,
+        disabled: shareCents > remainingCents,
+      };
+    }
+  );
+
+  const souscriptionLabel =
+    `${remainingPct < 100 ? `Reste ${remainingPct} % · ` : ""}` +
+    `souscription${deal.type === "CREDIT_BAIL" ? " d'acomptes (30/20/20/20/10)" : " de capital"}`;
 
   const type = TYPE_LABELS[deal.type] ?? {
     label: deal.type,
@@ -117,8 +146,6 @@ export default async function OrderPage({
       ? membership.session.name
       : `Étape ${currentStep + 1}/5 · ${membership.session.name}`;
   const canAnimate = user.role === "ANIMATOR" || user.role === "ADMIN";
-  const lastFlowMonth = summary.lastFlowMonth ?? 0;
-  const sortieAnnees = Math.round((lastFlowMonth / 12) * 10) / 10;
 
   return (
     <PlayerShell
@@ -151,79 +178,18 @@ export default async function OrderPage({
           ) : null}
         </div>
         <div className="s">
-          {type.label} · part de {euros(deal.partPerSubscriberCents)} ·{" "}
-          {maxSubs - subscribers} place{maxSubs - subscribers > 1 ? "s" : ""}{" "}
-          restante{maxSubs - subscribers > 1 ? "s" : ""} sur {maxSubs}
+          {type.label} · souscrit à {souscritPct} % · il reste{" "}
+          {remainingPct} % à prendre · tranche de 10 % ={" "}
+          {euros(deal.partPerSubscriberCents)}
         </div>
       </div>
 
-      <div className="card">
-        <h3 className="card-t">Ma part</h3>
-        <div className="part-chips">
-          <span className="chip on">
-            1 part — {percent(100 / maxSubs)} de l&apos;acompte
-          </span>
-          <span className="chip">2 parts</span>
-          <span className="chip">3 parts</span>
-        </div>
-        <p className="muted small" style={{ marginBottom: 0 }}>
-          Le ticket est déterminé par l&apos;affaire, pas par le joueur
-          (règle du jeu) : une part unique de {euros(deal.partPerSubscriberCents)}{" "}
-          par joueur et par affaire. {maxSubs} souscripteurs closent
-          l&apos;affaire.
-        </p>
-      </div>
-
-      <div className="card ordre-recap">
-        <h3 className="card-t">Récapitulatif avant confirmation</h3>
-        <table className="kv-table">
-          <tbody>
-            <tr>
-              <td>Part — souscription{deal.type === "CREDIT_BAIL" ? " d'acomptes (30/20/20/20/10)" : " de capital"}</td>
-              <td className="r">
-                <b>{euros(summary.subscriptionCents, 2)}</b>
-              </td>
-            </tr>
-            <tr>
-              <td>Encaissements projetés (échéancier courant)</td>
-              <td className="r">{euros(summary.encaissementsCents, 2)}</td>
-            </tr>
-            <tr>
-              <td>Gain projeté net</td>
-              <td className="r">
-                <b className="up">{euros(summary.gainCents, 2)}</b>
-              </td>
-            </tr>
-            <tr>
-              <td>Ma trésorerie après ordre (provisoire)</td>
-              <td className="r">
-                <b>{euros(Math.max(0, remainingAfterOrder), 2)}</b>
-              </td>
-            </tr>
-            <tr>
-              <td>Sortie projetée</td>
-              <td className="r">
-                mois {lastFlowMonth} de la simulation (≈ {sortieAnnees} ans)
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p className="ordre-note">
-          Projection calculée par le moteur de simulation sur l&apos;échéancier
-          courant (événements révélés uniquement) : les aléas non révélés
-          peuvent la modifier. Simulation pédagogique : valeurs fictives,
-          sans valeur contractuelle ni promesse de gain.
-        </p>
-      </div>
-
-      {insufficient ? (
-        <div className="warn">
-          <b>Trésorerie insuffisante.</b> Cette part exige{" "}
-          {euros(summary.subscriptionCents, 2)} de souscription, votre
-          enveloppe disponible à cette étape est de {euros(available, 2)}.
-          Retirez une position du panier, ou choisissez une autre affaire.
-        </div>
-      ) : null}
+      <PartChoice
+        dealId={deal.id}
+        options={options}
+        souscriptionLabel={souscriptionLabel}
+        availableCents={available}
+      />
 
       <div className="ordre-actions">
         <Link className="pbtn ghost" href="/">
@@ -232,16 +198,6 @@ export default async function OrderPage({
         <Link className="pbtn ghost" href={`/affaires/${deal.id}`}>
           Voir la fiche affaire
         </Link>
-        <form action={takePositionAction}>
-          <input type="hidden" name="dealId" value={deal.id} />
-          <button
-            type="submit"
-            className="pbtn big"
-            disabled={insufficient}
-          >
-            Confirmer ma position
-          </button>
-        </form>
       </div>
 
       <p className="ordre-note">

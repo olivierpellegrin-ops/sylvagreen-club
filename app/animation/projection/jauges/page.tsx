@@ -31,8 +31,8 @@ interface TuileAffaire {
   typeLabel: string;
   note: number;
   partCents: number;
-  nbSouscriptions: number;
-  capacite: number;
+  souscritCents: number;
+  targetCents: number;
   pct: number;
   complete: boolean;
   scenario: boolean;
@@ -56,7 +56,11 @@ export default async function ProjectionJaugesPage() {
         // Les affaires programmées ne sont pas encore au
         // catalogue : rien à projeter pour elles.
         where: { status: { not: "PROGRAMMED" } },
-        include: { positions: { select: { membershipId: true } } },
+        include: {
+          positions: {
+            select: { membershipId: true, investedCents: true },
+          },
+        },
       },
     },
   });
@@ -88,10 +92,11 @@ export default async function ProjectionJaugesPage() {
       : "Avant la première validation · affaires du départ";
 
   const tuiles: TuileAffaire[] = clubSession.deals.map((deal) => {
-    const nbSouscriptions = deal.positions.length;
-    const capacite = maxSubscribers(
-      deal.targetAmountCents,
-      deal.partPerSubscriberCents
+    // Complétion en pourcentage du montant cible (règle S10a) :
+    // cumul des souscriptions des joueurs en euros.
+    const souscritCents = deal.positions.reduce(
+      (sum, position) => sum + position.investedCents,
+      0
     );
     return {
       id: deal.id,
@@ -100,9 +105,15 @@ export default async function ProjectionJaugesPage() {
       typeLabel: TYPE_LABELS[deal.type] ?? deal.type,
       note: deal.credibilityNote,
       partCents: deal.partPerSubscriberCents,
-      nbSouscriptions,
-      capacite,
-      pct: Math.min(100, Math.round((nbSouscriptions / capacite) * 100)),
+      souscritCents,
+      targetCents: deal.targetAmountCents,
+      pct:
+        deal.targetAmountCents > 0
+          ? Math.min(
+              100,
+              Math.round((souscritCents / deal.targetAmountCents) * 100)
+            )
+          : 0,
       complete: deal.status === "CLOSED",
       scenario: deal.status === "SCENARIO_RUNNING",
     };
@@ -117,13 +128,14 @@ export default async function ProjectionJaugesPage() {
     return a.nom.localeCompare(b.nom);
   });
 
-  // Jauge globale du catalogue : places prises sur les affaires
-  // encore ouvertes (les affaires complètes plafonneraient le
-  // compteur pour rien).
+  // Jauge globale du catalogue : cumul des souscriptions en euros sur
+  // les affaires encore ouvertes (les affaires complètes
+  // plafonneraient le compteur pour rien).
   const ouvertes = tuiles.filter((t) => !t.complete);
-  const prises = ouvertes.reduce((sum, t) => sum + t.nbSouscriptions, 0);
-  const places = ouvertes.reduce((sum, t) => sum + t.capacite, 0);
-  const globalPct = places > 0 ? Math.round((prises / places) * 100) : 0;
+  const prises = ouvertes.reduce((sum, t) => sum + t.souscritCents, 0);
+  const places = ouvertes.reduce((sum, t) => sum + t.targetCents, 0);
+  const globalPct =
+    places > 0 ? Math.round((prises / places) * 100) : 0;
 
   return (
     <main className="projection-page">
@@ -135,10 +147,8 @@ export default async function ProjectionJaugesPage() {
           <p className="proj-sub">{sousTitre}</p>
         </div>
         <div className="proj-count">
-          <div className="big">
-            {prises}/{places}
-          </div>
-          <div className="sub">places prises · affaires ouvertes</div>
+          <div className="big">{globalPct} %</div>
+          <div className="sub">souscrit · affaires ouvertes</div>
           <div className="proj-bar">
             <i style={{ width: `${globalPct}%` }} />
           </div>
@@ -154,7 +164,6 @@ export default async function ProjectionJaugesPage() {
       ) : (
         <div className="j-grid">
           {tuiles.map((t) => {
-            const reste = Math.max(0, t.capacite - t.nbSouscriptions);
             return (
               <div
                 key={t.id}
@@ -172,24 +181,17 @@ export default async function ProjectionJaugesPage() {
                   <span className="j-type">{t.typeLabel}</span>
                 </div>
                 <div className="j-part">
-                  {euros(t.partCents)} par souscripteur
+                  tranche de 10 % = {euros(t.partCents)}
                 </div>
                 <div className="j-gauge">
                   <i style={{ width: `${t.pct}%` }} />
                 </div>
                 <div className="j-meta">
-                  <span className="j-count">
-                    {t.nbSouscriptions}/{t.capacite}
-                  </span>
-                  <span className="j-pct">{t.pct}&nbsp;%</span>
+                  <span className="j-count">{t.pct}&nbsp;%</span>
                   {t.complete ? (
                     <span className="j-full">complète</span>
                   ) : (
-                    <span className="j-left">
-                      {`${reste} place${reste > 1 ? "s" : ""} restante${
-                        reste > 1 ? "s" : ""
-                      }`}
-                    </span>
+                    <span className="j-left">{`${100 - t.pct} % à prendre`}</span>
                   )}
                   {t.scenario ? (
                     <span className="j-scen">scénario en cours</span>
@@ -202,7 +204,7 @@ export default async function ProjectionJaugesPage() {
       )}
 
       <footer className="projection-foot">
-        Les places se raréfient à mesure que le club valide : une
+        Les pourcentages se raréfient à mesure que le club valide : une
         affaire complète bascule en dessous, le tour de rôle se
         resserre sur les affaires encore ouvertes.{" "}
         <span className="proj-refresh">

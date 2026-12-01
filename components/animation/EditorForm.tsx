@@ -383,7 +383,7 @@ export default function EditorForm({
                 </tr>
                 <tr>
                   <td>Clôture</td>
-                  <td className="r">10 souscripteurs = close</td>
+                  <td className="r">complétion à 100 % = close</td>
                 </tr>
               </tbody>
             </table>
