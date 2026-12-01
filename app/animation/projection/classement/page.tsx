@@ -13,10 +13,13 @@ import AutoRefresh from "@/components/animation/AutoRefresh";
 // Écran projetable du classement du club (maquette BO-12) : le
 // grand écran du groupe, ouvert par l'animateur depuis la vue
 // Classement ou la vue Session. Barres horizontales géantes du
-// plus petit au plus grand, la ligne du compte animateur-joueur
-// en doré. La page se rafraîchit toute seule toutes les 10
-// secondes : l'animateur la projette et commente la progression
-// pendant que les validations arrivent.
+// plus grand au plus petit (S10k). La page se rafraîchit toute
+// seule toutes les 10 secondes : l'animateur la projette et
+// commente la progression pendant que les validations arrivent.
+// Passe S10k (Olivier 01/12) : pas de marqueur « (me) » ni de
+// barre dorée à l'écran projeté — l'administrateur a le droit de
+// jouer comme les autres, la désactivation de joueurs viendra
+// plus tard.
 
 const REFRESH_MS = 10_000;
 
@@ -70,7 +73,6 @@ export default async function ProjectionClassementPage() {
     lastValidatedStep
   );
 
-  const meEmail = session.user.email?.toLowerCase() ?? null;
   const maxValeur = rows.reduce((max, row) => Math.max(max, row.valeurCents), 0);
 
   const sessionStart = clubSession.createdAt;
@@ -114,16 +116,9 @@ export default async function ProjectionClassementPage() {
       ) : (
         <div className="proj-bars">
           {rows.map((row) => {
-            const me =
-              meEmail !== null &&
-              row.email !== null &&
-              row.email.toLowerCase() === meEmail;
             return (
-              <div key={row.membershipId} className={`pb${me ? " me" : ""}`}>
-                <div className="pb-nm">
-                  {row.fullName}
-                  {me ? " (me)" : ""}
-                </div>
+              <div key={row.membershipId} className="pb">
+                <div className="pb-nm">{row.fullName}</div>
                 <div className="pb-track">
                   <i
                     style={{

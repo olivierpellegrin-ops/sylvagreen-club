@@ -248,6 +248,15 @@ export async function resetSimulation(sessionId: string): Promise<ResetResult> {
       where: { sessionId, status: "CLOSED" },
       data: { status: "OPEN" },
     });
+    // Passe S10k : le reset rejoue depuis T0 — les affaires à
+    // apparition différée repassent PROGRAMMED (sinon une affaire
+    // ouverte en cours de partie restait faussement au catalogue du
+    // départ après un reset). Le moteur les rouvrira au bon jalon
+    // (calendrier d'apparition, S7b).
+    await tx.deal.updateMany({
+      where: { sessionId, status: "OPEN", appearAtStep: { gt: 0 } },
+      data: { status: "PROGRAMMED" },
+    });
     const eventsHidden = await tx.gameEvent.updateMany({
       where: { deal: { sessionId } },
       data: { isRevealed: false },
