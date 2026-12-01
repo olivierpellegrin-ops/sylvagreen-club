@@ -2842,3 +2842,132 @@ h1 {
     gap: 10px;
   }
 }
+
+/* ============================================================
+   S9f — Écran projetable des jauges d'affaires : tuiles
+   géantes plein écran, même fond vert que la barre de signaux
+   et le classement.
+   ============================================================ */
+
+.j-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.j-tile {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 12px;
+  padding: 16px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.j-tile.cc {
+  border-color: #e9d8a6;
+  background: linear-gradient(
+    150deg,
+    rgba(184, 134, 11, 0.18),
+    rgba(255, 255, 255, 0.08)
+  );
+}
+
+.j-tile.done {
+  opacity: 0.72;
+}
+
+.j-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.j-nm {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.j-star {
+  color: #e9d8a6;
+  margin-left: 6px;
+}
+
+.j-type {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 99px;
+  padding: 2px 9px;
+  white-space: nowrap;
+}
+
+.j-part {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.j-gauge {
+  height: 22px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.j-gauge i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #2fa06b, var(--sg-mint));
+  transition: width 0.4s ease;
+}
+
+.j-tile.done .j-gauge i {
+  background: var(--sg-mint);
+}
+
+.j-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+
+.j-count {
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.j-pct {
+  color: rgba(255, 255, 255, 0.75);
+  font-variant-numeric: tabular-nums;
+}
+
+.j-full {
+  color: var(--sg-mint);
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.j-left {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.j-scen {
+  color: #ffd9a8;
+  font-size: 12px;
+}
+
+@media (max-width: 960px) {
+  .j-grid {
+    grid-template-columns: 1fr;
+  }
+}
