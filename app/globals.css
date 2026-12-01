@@ -1079,6 +1079,39 @@ h1 {
   margin: 0;
 }
 
+/* Passe S10f (Olivier 01/12) : les trois boutons de l'ordre FO-3 —
+   confirmation + retour catalogue + fiche affaire — sur UNE seule
+   rangée en bas de page, centrés, répartis sur toute la largeur. */
+
+.ordre-final {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+  margin-top: 14px;
+}
+
+.ordre-final > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.ordre-final form {
+  margin: 0;
+}
+
+.ordre-final .pbtn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.ordre-final .pbtn.big {
+  font-size: 14.5px;
+  padding: 14px 10px;
+}
+
 .pbtn.big {
   font-size: 16px;
   padding: 15px 28px;
@@ -3244,4 +3277,10 @@ h1 {
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+}
+
+@media (max-width: 640px) {
+  .ordre-final {
+    flex-direction: column;
+  }
 }
