@@ -411,6 +411,7 @@ export default async function DealPage({
               l&apos;animateur valide l&apos;étape du club.
             </p>
           )}
+          </div>
         </div>
       ) : deal.status === "OPEN" &&
         projection !== null &&
