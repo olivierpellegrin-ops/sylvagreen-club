@@ -432,9 +432,9 @@ export default async function AnimationPage() {
             <section className="card">
               <h2 className="card-t">Écran projetable</h2>
               <p className="muted small" style={{ margin: "0 0 10px" }}>
-                Grand écran du groupe : barre de signaux et classement
-                en direct (rafraîchissement 10 s). Les jauges
-                d&apos;affaires projetables arriveront ensuite.
+                Grand écran du groupe : barre de signaux, classement
+                et jauges d&apos;affaires en direct (rafraîchissement
+                10 s).
               </p>
               <div className="bo-proj">
                 <a
@@ -453,14 +453,14 @@ export default async function AnimationPage() {
                 >
                   Projeter classement
                 </a>
-                <button
-                  type="button"
-                  className="bo-btn ghost small"
-                  disabled
-                  title="Jauges d'affaires projetables : à venir."
+                <a
+                  className="bo-btn small"
+                  href="/animation/projection/jauges"
+                  target="_blank"
+                  rel="noreferrer"
                 >
                   Projeter jauges d&apos;affaires
-                </button>
+                </a>
               </div>
             </section>
 
