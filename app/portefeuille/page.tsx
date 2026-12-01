@@ -212,9 +212,12 @@ export default async function PortefeuillePage() {
 
   // KPIs et journal recalculés depuis les flux moteur (brique S7c) :
   // pas de requête supplémentaire, chiffres garantis cohérents avec
-  // la courbe. Gains encaissés = flux versés à ce jour ; gains
-  // potentiels = encaissements restant à percevoir sur les positions
-  // actives (valorisation du classement, spec §4.3).
+  // la courbe. Gains encaissés = SOMME DES GAINS (retour Olivier,
+  // 01/12) : flux versés à ce jour MOINS les souscriptions versées —
+  // les encaissements bruts comptaient le capital rendu (VR, sortie),
+  // pas les gains ; gains potentiels = encaissements restant à
+  // percevoir sur les positions actives (valorisation du classement,
+  // spec §4.3).
   let gainsEncaisses = 0;
   let gainsPotentiels = 0;
   // Capital engagé : mises des positions actives, moins les acomptes
@@ -257,8 +260,9 @@ export default async function PortefeuillePage() {
       if (flow.month >= nowMonth) {
         continue;
       }
+      // Somme des gains : net des souscriptions versées (flux signés).
+      gainsEncaisses += flow.direction * flow.amountCents;
       if (flow.direction > 0) {
-        gainsEncaisses += flow.amountCents;
         encaisseParAffaire.set(
           position.dealId,
           (encaisseParAffaire.get(position.dealId) ?? 0) + flow.amountCents
