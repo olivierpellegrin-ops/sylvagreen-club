@@ -181,12 +181,9 @@ h1 {
    --------------------------------------------------------------------------- */
 
 .app-frame {
-  max-width: 1000px;
-  margin: 28px auto;
+  width: 100%;
+  min-height: 100vh;
   background: var(--sg-panel);
-  border: 1px solid #d5dde7;
-  border-radius: 18px;
-  box-shadow: 0 10px 40px rgba(15, 23, 42, 0.18);
   overflow: hidden;
 }
 
@@ -3000,14 +2997,10 @@ h1 {
 
 /* Tablette portrait (<= 960 px) : deux colonnes pour les blocs
    compacts du portefeuille et les leçons du guide (une seule
-   colonne gaspillerait l'écran large d'une tablette), cadre
-   resserré avec de vraies marges au bord de l'écran. */
+   colonne gaspillerait l'écran large d'une tablette). Le cadre
+   joueur est plein ecran (S9h), sans marge externe. */
 
 @media (max-width: 960px) {
-  .app-frame {
-    margin: 14px 10px;
-  }
-
   .pos-grid {
     grid-template-columns: repeat(2, 1fr);
   }
