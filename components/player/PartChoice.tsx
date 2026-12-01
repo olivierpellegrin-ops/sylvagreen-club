@@ -38,6 +38,8 @@ export default function PartChoice({
   bottomLinks,
   currentPct = null,
   editing = false,
+  finishing = false,
+  alreadyPaidCents = 0,
 }: {
   dealId: string;
   options: PartOption[];
@@ -47,17 +49,36 @@ export default function PartChoice({
   // Passe S10g : pourcentage de la position déjà prise (mode édition).
   currentPct?: number | null;
   editing?: boolean;
+  // Passe S10l : finition d'une affaire d'une étape précédente — la
+  // position est engagée, elle ne peut que croître, et le joueur ne
+  // paie que le COMPLÉMENT de souscription.
+  finishing?: boolean;
+  // Souscription déjà versée au journal pour cette position (0 pour
+  // une prise neuve ou une édition du jalon courant).
+  alreadyPaidCents?: number;
 }) {
   const enabled = options.filter((option) => !option.disabled);
-  // En édition, le pourcentage actuel du joueur est présélectionné.
+  // En édition, le pourcentage actuel du joueur est présélectionné ;
+  // en finition d'affaire, la première tranche SUPÉRIEURE à sa part
+  // actuelle (les tranches inférieures sont interdites).
   const [selectedPct, setSelectedPct] = useState<number>(() => {
-    if (currentPct !== null) return currentPct;
+    if (
+      editing &&
+      currentPct !== null &&
+      enabled.some((option) => option.pct === currentPct)
+    ) {
+      return currentPct;
+    }
     return enabled.length > 0 ? enabled[0].pct : 10;
   });
   const selected =
     options.find((option) => option.pct === selectedPct) ?? options[0];
 
-  const remainingAfterOrder = availableCents - selected.subscriptionCents;
+  // Complément dû : souscription de la part choisie MOINS ce qui est
+  // déjà au journal (acomptes versés aux étapes précédentes).
+  const complementCents =
+    selected.subscriptionCents - Math.max(0, alreadyPaidCents);
+  const remainingAfterOrder = availableCents - complementCents;
   const insufficient = remainingAfterOrder < 0;
   const sortieAnnees =
     selected.lastFlowMonth !== null
@@ -68,7 +89,11 @@ export default function PartChoice({
     <>
       <div className="card">
         <h3 className="card-t">
-          {editing ? "Modifier ma part" : "Ma part de l&apos;acompte"}
+          {editing
+            ? "Modifier ma part"
+            : finishing
+              ? "Compléter ma part"
+              : "Ma part de l&apos;acompte"}
         </h3>
         <div className="part-pct">
           {options.map((option) => (
@@ -98,11 +123,25 @@ export default function PartChoice({
         <table className="kv-table">
           <tbody>
             <tr>
-              <td>{souscriptionLabel}</td>
+              <td>
+                {alreadyPaidCents > 0
+                  ? `${souscriptionLabel} — dont déjà versé ${euros(Math.max(0, alreadyPaidCents), 2)}`
+                  : souscriptionLabel}
+              </td>
               <td className="r">
                 <b>{euros(selected.subscriptionCents, 2)}</b>
               </td>
             </tr>
+            {alreadyPaidCents > 0 ? (
+              <tr>
+                <td>
+                  <b>Complément à verser</b>
+                </td>
+                <td className="r">
+                  <b>{euros(complementCents, 2)}</b>
+                </td>
+              </tr>
+            ) : null}
             <tr>
               <td>Part de l&apos;affaire</td>
               <td className="r">
@@ -143,26 +182,33 @@ export default function PartChoice({
 
       {insufficient ? (
         <div className="warn">
-          <b>Trésorerie insuffisante.</b> Cette part exige{" "}
-          {euros(selected.subscriptionCents, 2)} de souscription, votre
-          enveloppe disponible à cette étape est de {euros(availableCents, 2)}.
-          Choisissez un pourcentage plus faible, retirez une position du
-          panier, ou choisissez une autre affaire.
+          <b>Trésorerie insuffisante.</b>{" "}
+          {alreadyPaidCents > 0
+            ? `Ce complément exige ${euros(complementCents, 2)} (souscription ${euros(selected.subscriptionCents, 2)} moins les ${euros(Math.max(0, alreadyPaidCents), 2)} déjà versés)`
+            : `Cette part exige ${euros(selected.subscriptionCents, 2)} de souscription`}
+          , votre enveloppe disponible à cette étape est de{" "}
+          {euros(availableCents, 2)}. Choisissez un pourcentage plus
+          faible, retirez une position du panier, ou choisissez une
+          autre affaire.
         </div>
       ) : null}
 
       <div className="ordre-final">
-        <form action={takePositionAction}>
+        <form action={takePositionAction} suppressHydrationWarning>
           <input type="hidden" name="dealId" value={dealId} />
           <input type="hidden" name="percentage" value={selectedPct} />
           <input
             type="hidden"
             name="redirectTo"
-            value={editing ? `/affaires/${dealId}` : "/"}
+            value={editing || finishing ? `/affaires/${dealId}` : "/"}
           />
           <button type="submit" className="pbtn big" disabled={insufficient}>
-            {editing ? "Modifier ma position" : "Confirmer ma position"} (
-            {selectedPct} %)
+            {editing
+              ? "Modifier ma position"
+              : finishing
+                ? "Compléter ma position"
+                : "Confirmer ma position"}
+            ({selectedPct} %)
           </button>
         </form>
         {bottomLinks}

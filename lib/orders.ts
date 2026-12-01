@@ -73,23 +73,68 @@ export function stepStatusOf(
   );
 }
 
-// Trésorerie provisoire du joueur pendant l'étape : la trésorerie en
-// base reflète le dernier calcul de l'animateur ; les positions prises
-// à l'étape courante ne sont débitées qu'à la validation. On les
-// soustrait pour connaître l'enveloppe encore disponible.
+// Trésorerie provisoire du joueur : la trésorerie en base reflète le
+// dernier calcul de l'animateur ; les souscriptions DUES mais pas
+// encore débitées par le journal (acomptes à venir, positions de
+// l'étape courante, complément posé sur une affaire d'une étape
+// précédente — passe S10l) ne sont pas encore dans le journal. On
+// soustrait donc, pour TOUTES ses positions, la part encore ouverte :
+// investedCents − déjà débité (journal, kind SUBSCRIPTION, montants
+// signés négatifs). C'est l'enveloppe encore engageable, sans trou :
+// un joueur ne peut pas engager deux fois le même argent en
+// attendant la validation du jalon.
 export async function provisionalAvailableCents(
   membershipId: string,
-  cashCents: number,
-  currentStep: number
+  cashCents: number
 ): Promise<number> {
   const taken = await prisma.position.findMany({
-    where: { membershipId, takenAtStep: currentStep },
-    select: { investedCents: true },
+    where: { membershipId },
+    select: { dealId: true, investedCents: true },
   });
+  if (taken.length === 0) {
+    return cashCents;
+  }
+  const debited = await prisma.cashTransaction.groupBy({
+    by: ["dealId"],
+    where: {
+      membershipId,
+      kind: "SUBSCRIPTION",
+      dealId: { in: taken.map((position) => position.dealId) },
+    },
+    _sum: { amountCents: true },
+  });
+  const debitedMap = new Map(
+    // Journal signé : les souscriptions sont négatives, la part
+    // réellement versée est la valeur opposée.
+    debited.map((row) => [row.dealId, -(row._sum.amountCents ?? 0)])
+  );
   return (
     cashCents -
-    taken.reduce((total, position) => total + position.investedCents, 0)
+    taken.reduce(
+      (total, position) =>
+        total +
+        Math.max(
+          0,
+          position.investedCents - (debitedMap.get(position.dealId) ?? 0)
+        ),
+      0
+    )
   );
+}
+
+// Souscription déjà débitée par le journal pour une position (part
+// verse lors des validations d'étapes passées, passe S10l). Les
+// montants SUBSCRIPTION du journal sont signés négatifs : on
+// retourne la valeur positive effectivement versée.
+export async function debitedSubscriptionCents(
+  membershipId: string,
+  dealId: string
+): Promise<number> {
+  const aggregate = await prisma.cashTransaction.aggregate({
+    where: { membershipId, dealId, kind: "SUBSCRIPTION" },
+    _sum: { amountCents: true },
+  });
+  return -(aggregate._sum.amountCents ?? 0);
 }
 
 // Sémantique du jeton de saisie (règle de jeu fixée avec Olivier,
@@ -207,10 +252,12 @@ export type TakePositionResult =
 
 // Prise de position (écran FO-3) : une seule part par joueur et par
 // affaire, ticket déterminé par l'affaire (spec §3.3). L'engagement
-// enregistré est la somme des flux de souscription calculés par le
-// moteur pour ce jalon — la fenêtre de souscription d'une affaire se
-// ferme quand ses acomptes sont échus (une échéance échue avant
-// l'entrée du joueur ne lui est pas due : garde du moteur).
+// enregistré est la souscription calculée par le moteur pour la part
+// choisie (S10a) sur le calendrier réel de la position : prise neuve
+// au jalon courant (acomptes échus rebookés au mois d'entrée, moteur
+// S10l), édition de la part au jalon courant, ou COMPLÉMENT d'une
+// position d'un jalon antérieur pour finir une affaire encore ouverte
+// — le joueur ne paie alors que ce qu'il n'a pas déjà versé.
 export async function takePosition(
   membershipId: string,
   dealId: string,
@@ -262,7 +309,50 @@ export async function takePosition(
         "Cette affaire apparaît au catalogue à une étape ultérieure.",
     };
   }
-  if (deal.status !== "OPEN") {
+  // Passe S10l (Olivier 01/12) : tant que l'animateur n'a pas clos
+  // l'affaire (clôture forcée back-office) et qu'elle n'est pas
+  // complète, un joueur peut REVENIR À TOUTE ÉTAPE finir une affaire
+  // déjà entamée, ou en prendre une nouvelle part.
+  // - position de l'étape COURANTE : modifiable à la hausse ou à la
+  //   baisse (S10g), même si l'affaire est close à 100 % : la baisse
+  //   la rouvre (l'étape n'est pas validée, rien n'est figé) ;
+  // - position d'une étape PRÉCÉDENTE : engagée, seul un
+  //   COMPLÉMENT (augmentation) est possible pour finir l'affaire ;
+  // - affaire clôturée de force par l'animateur : plus aucune
+  //   souscription, les positions existantes gardent leurs droits.
+  const ownPosition =
+    deal.positions.find((position) => position.membershipId === membershipId) ??
+    null;
+  const editing = ownPosition !== null && ownPosition.takenAtStep === currentStep;
+  const finishing = ownPosition !== null && ownPosition.takenAtStep < currentStep;
+  if (editing) {
+    if (deal.status !== "OPEN" && deal.status !== "CLOSED") {
+      return { ok: false, reason: "Cette position n'est plus modifiable." };
+    }
+    // Affaire CLÔTURÉE DE FORCE par l'animateur (fermée sous 100 %) :
+    // plus aucune modification, les positions gardent leurs droits.
+    // Close à 100 % par remplissage : l'édition reste possible
+    // (l'étape n'est pas validée, une baisse rouvre l'affaire).
+    const souscritAvant = deal.positions.reduce(
+      (sum, position) => sum + position.investedCents,
+      0
+    );
+    if (deal.status === "CLOSED" && souscritAvant < deal.targetAmountCents) {
+      return {
+        ok: false,
+        reason:
+          "Cette affaire a été clôturée par l'animateur : votre position garde ses droits, elle n'est plus modifiable.",
+      };
+    }
+  } else if (finishing) {
+    if (deal.status !== "OPEN") {
+      return {
+        ok: false,
+        reason:
+          "Cette affaire est clôturée : les positions existantes gardent leurs droits, plus aucune souscription n'est possible.",
+      };
+    }
+  } else if (deal.status !== "OPEN") {
     return { ok: false, reason: "Cette affaire n'est plus souscriptible." };
   }
   if (deal.appearAtStep > currentStep) {
@@ -271,20 +361,18 @@ export async function takePosition(
       reason: "Cette affaire n'est pas encore apparue au catalogue.",
     };
   }
-  // Passe S10g (Olivier 01/12) : tant que le joueur n'a pas validé ses
-  // positions, il peut MODIFIER le pourcentage d'une position déjà
-  // prise à l'étape courante (ex. 40 % → 50 % ou 30 %), sans toucher
-  // aux positions des autres joueurs. Une position prise à une étape
-  // précédente est engagée : non modifiable.
-  const ownPosition =
-    deal.positions.find((position) => position.membershipId === membershipId) ??
-    null;
-  if (ownPosition !== null && ownPosition.takenAtStep !== currentStep) {
-    return {
-      ok: false,
-      reason:
-        "Cette position est engagée à une étape précédente : elle n'est plus modifiable.",
-    };
+  if (finishing) {
+    const ownPct =
+      deal.targetAmountCents > 0
+        ? Math.round((ownPosition!.investedCents / deal.targetAmountCents) * 100)
+        : 0;
+    if (percentage <= ownPct) {
+      return {
+        ok: false,
+        reason:
+          "Position engagée à une étape précédente : elle ne peut que croître — augmentez votre part pour finir l'affaire.",
+      };
+    }
   }
   // Cumul des souscriptions (S10a) : l'affaire se ferme quand le
   // montant cible est atteint à 100 %. En édition, la part du joueur
@@ -322,12 +410,18 @@ export async function takePosition(
     };
   }
 
+  // Projection sur le calendrier RÉEL de la position : une finition
+  // d'affaire d'une étape précédente reste ancrée à son jalon de
+  // prise d'origine (historique intact : acomptes versés, loyers
+  // reçus) ; seule une prise neuve projette depuis le jalon courant
+  // (avec rebooking des acomptes échus, moteur S10l).
+  const projectionStep = finishing ? ownPosition!.takenAtStep : currentStep;
   const { summary } = dealProjection(
     deal,
     deal.scheduleEntries,
     deal.events,
     membership.session.stepDurationMonths,
-    currentStep,
+    projectionStep,
     shareCents
   );
   if (summary.subscriptionCents <= 0) {
@@ -338,16 +432,22 @@ export async function takePosition(
     };
   }
 
-  // Trésorerie provisoire : en édition, la souscription actuelle de
-  // cette même position est rendue avant de vérifier l'enveloppe (le
-  // joueur remplace son engagement, il ne l'ajoute pas).
+  // Trésorerie provisoire : le joueur ne paie que ce qu'il n'a pas
+  // déjà débité. En édition comme en finition d'affaire, la part
+  // encore OUVERTE de sa position actuelle (engagée mais non
+  // débitée) est rendue avant de vérifier l'enveloppe : le complément
+  // seul s'ajoute (BGI à 80 % : le joueur qui complète ne paie que
+  // les 20 % manquants, pas un second abonnement complet).
+  const debited = ownPosition
+    ? await debitedSubscriptionCents(membershipId, deal.id)
+    : 0;
+  const returnedCents = ownPosition
+    ? Math.max(0, ownPosition.investedCents - debited)
+    : 0;
   const available =
-    (await provisionalAvailableCents(
-      membershipId,
-      membership.cashCents,
-      currentStep
-    )) + (ownPosition?.investedCents ?? 0);
-  if (available < summary.subscriptionCents) {
+    (await provisionalAvailableCents(membershipId, membership.cashCents)) +
+    returnedCents;
+  if (available < summary.subscriptionCents - debited) {
     return {
       ok: false,
       reason: "Trésorerie insuffisante pour cette position.",
@@ -355,6 +455,9 @@ export async function takePosition(
   }
 
   if (ownPosition !== null) {
+    // Le jalon de prise d'origine est conservé : l'historique de la
+    // position (acomptes déjà versés, encaissements déjà reçus) reste
+    // exact — seul le montant engagé change.
     await prisma.position.update({
       where: { id: ownPosition.id },
       data: { investedCents: summary.subscriptionCents },
@@ -435,6 +538,21 @@ export async function removePosition(
   });
   if (!position) return false;
   if (position.takenAtStep !== currentStep) return false;
+
+  // Affaire clôturée DE FORCE par l'animateur (fermée sous 100 %) :
+  // aucune part ne peut en sortir, les positions gardent leurs
+  // droits (passe S10l). Une close à 100 % par remplissage reste
+  // retirable : le retrait rouvre l'affaire (règle du jeu).
+  const souscritAvant = position.deal.positions.reduce(
+    (sum, position) => sum + position.investedCents,
+    0
+  );
+  if (
+    position.deal.status === "CLOSED" &&
+    souscritAvant < position.deal.targetAmountCents
+  ) {
+    return false;
+  }
 
   await prisma.position.delete({ where: { id: position.id } });
 

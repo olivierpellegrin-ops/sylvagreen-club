@@ -109,7 +109,7 @@ export default function LoginPage() {
         <h1>Entrée dans la session</h1>
 
         {!needsRegistration ? (
-          <form onSubmit={handleContinue} noValidate>
+          <form onSubmit={handleContinue} noValidate suppressHydrationWarning>
             <p className="hero-sub">
               Saisissez le code d&apos;invitation à 6 chiffres fourni par
               l&apos;animateur, puis votre email.
@@ -147,7 +147,7 @@ export default function LoginPage() {
             </button>
           </form>
         ) : (
-          <form onSubmit={handleRegister} noValidate>
+          <form onSubmit={handleRegister} noValidate suppressHydrationWarning>
             <p className="hero-sub">
               Première connexion à la session {sessionName}. Quelques
               informations pour les reportings de la session.

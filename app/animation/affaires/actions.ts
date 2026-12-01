@@ -178,3 +178,74 @@ export async function createDealAction(formData: FormData): Promise<void> {
   revalidatePath("/");
   redirect("/animation/affaires");
 }
+
+// Clôture FORCÉE par l'animateur (passe S10l, retour tablette
+// d'Olivier 01/12) : dans la vraie vie, une levée de capital a une
+// deadline — les 20 % que personne n'a pris restent à la charge du
+// client, l'affaire est bouclée au niveau atteint. L'animateur
+// ferme l'affaire à son pourcentage ACTUEL : plus aucune
+// souscription ni complément possible, les positions existantes
+// gardent leurs droits (flux et gains au prorata de leur part).
+// Une affaire fermée sous 100 % est signalée « close · forcée » ;
+// l'animateur peut la ROUVRIR tant que le jalon n'est pas validé.
+export async function forceCloseDealAction(dealId: string): Promise<void> {
+  const sessionId = await requireAnimatorSessionId();
+
+  const deal = await prisma.deal.findUnique({
+    where: { id: dealId },
+    include: { positions: true },
+  });
+  if (!deal || deal.sessionId !== sessionId) {
+    throw new Error("Affaire inconnue dans cette session.");
+  }
+  if (deal.status !== "OPEN") {
+    throw new Error("Seule une affaire ouverte peut être clôturée.");
+  }
+
+  await prisma.deal.update({
+    where: { id: deal.id },
+    data: { status: "CLOSED" },
+  });
+
+  revalidatePath("/animation/affaires");
+  revalidatePath("/animation");
+  revalidatePath("/");
+  revalidatePath(`/affaires/${deal.id}`);
+}
+
+// Réouverture d'une affaire clôturée de force (fermée sous 100 %) :
+// l'animateur fait machine arrière tant que le jalon n'est pas
+// validé — les joueurs peuvent à nouveau la compléter. Une affaire
+// close à 100 % par remplissage ne se rouvre PAS d'ici : c'est le
+// retrait/la baisse d'une position du jalon courant qui la rouvre
+// (règle du jeu, moteur).
+export async function reopenDealAction(dealId: string): Promise<void> {
+  const sessionId = await requireAnimatorSessionId();
+
+  const deal = await prisma.deal.findUnique({
+    where: { id: dealId },
+    include: { positions: true },
+  });
+  if (!deal || deal.sessionId !== sessionId) {
+    throw new Error("Affaire inconnue dans cette session.");
+  }
+  const souscritCents = deal.positions.reduce(
+    (sum, position) => sum + position.investedCents,
+    0
+  );
+  if (deal.status !== "CLOSED" || souscritCents >= deal.targetAmountCents) {
+    throw new Error(
+      "Seule une affaire clôturée sous 100 % (forçage animateur) peut être rouverte."
+    );
+  }
+
+  await prisma.deal.update({
+    where: { id: deal.id },
+    data: { status: "OPEN" },
+  });
+
+  revalidatePath("/animation/affaires");
+  revalidatePath("/animation");
+  revalidatePath("/");
+  revalidatePath(`/affaires/${deal.id}`);
+}

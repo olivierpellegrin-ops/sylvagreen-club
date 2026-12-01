@@ -158,16 +158,13 @@ export default async function PortefeuillePage() {
   const stepStatus = stepStatusOf(membership.session.sessionSteps, currentStep);
 
   const playerStep = await playerStepOf(membership.id, currentStep);
-  // Trésorerie réelle (S10d) : enveloppe MOINS les souscriptions
-  // engagées du jalon courant, pas encore débitées par le moteur.
-  const tresoDispo =
-    currentStep === null
-      ? membership.cashCents
-      : await provisionalAvailableCents(
-          membership.id,
-          membership.cashCents,
-          currentStep
-        );
+  // Trésorerie réelle (S10d/S10l) : enveloppe MOINS toute souscription
+  // encore due — positions du jalon courant non débitées, acomptes à
+  // venir, complément posé sur une affaire d'un jalon antérieur.
+  const tresoDispo = await provisionalAvailableCents(
+    membership.id,
+    membership.cashCents
+  );
   const panierCount =
     currentStep === null
       ? 0

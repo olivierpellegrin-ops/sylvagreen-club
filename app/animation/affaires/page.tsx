@@ -9,6 +9,7 @@ import BoShell from "@/components/animation/BoShell";
 import BoTabs from "@/components/animation/BoTabs";
 
 import { revealEventAction } from "../actions";
+import { forceCloseDealAction, reopenDealAction } from "./actions";
 
 // Vue « Affaires » du backoffice animateur (maquette BO-9, spec
 // §4.3), disposition fidèle à la maquette : toutes les affaires
@@ -38,6 +39,11 @@ interface LigneAffaire {
   statut: string;
   statutCls: string;
   programmee: boolean;
+  // Passe S10l : clôture forcée par l'animateur (affaire ouverte →
+  // fermée à son niveau actuel) et réouverture d'une clôturée sous
+  // 100 % tant que le jalon n'est pas validé.
+  fermable: boolean;
+  reouvrable: boolean;
   nextEvent: { id: string; label: string; etape: number } | null;
 }
 
@@ -103,13 +109,24 @@ export default async function AffairesPage() {
     // Statut lisible (maquette : texte coloré, sans pastille) : une
     // affaire avec des événements non révélés vit un scénario ; une
     // close qui garde des événements non révélés passe « en suivi ».
+    // Une close SOUS 100 % a été clôturée de force par l'animateur
+    // (passe S10l) : elle l'affiche.
     let statut: string;
     let statutCls: string;
     if (deal.status === "PROGRAMMED") {
       statut = "programmée";
       statutCls = "st-neutral";
     } else if (deal.status === "CLOSED") {
-      statut = nextEvents.length > 0 ? "close · suivi" : "close";
+      statut =
+        souscritCents < deal.targetAmountCents
+          ? `close · forcée à ${
+              deal.targetAmountCents > 0
+                ? Math.round((souscritCents / deal.targetAmountCents) * 100)
+                : 0
+            } %`
+          : nextEvents.length > 0
+            ? "close · suivi"
+            : "close";
       statutCls = "st-neutral";
     } else if (nextEvents.length > 0) {
       statut = "scénario en cours";
@@ -138,6 +155,9 @@ export default async function AffairesPage() {
       statut,
       statutCls,
       programmee: deal.status === "PROGRAMMED",
+      fermable: deal.status === "OPEN",
+      reouvrable:
+        deal.status === "CLOSED" && souscritCents < deal.targetAmountCents,
       nextEvent: nextEvents[0]
         ? {
             id: nextEvents[0].id,
@@ -346,6 +366,28 @@ export default async function AffairesPage() {
                       >
                         Éditer
                       </button>
+                    ) : null}
+                    {ligne.fermable ? (
+                      <form action={forceCloseDealAction.bind(null, ligne.id)}>
+                        <button
+                          type="submit"
+                          className="bo-btn ghost small"
+                          title="Fermer l'affaire à son niveau actuel : plus aucune souscription, les positions gardent leurs droits."
+                        >
+                          Forcer la clôture
+                        </button>
+                      </form>
+                    ) : null}
+                    {ligne.reouvrable ? (
+                      <form action={reopenDealAction.bind(null, ligne.id)}>
+                        <button
+                          type="submit"
+                          className="bo-btn ghost small"
+                          title="Remettre l'affaire au catalogue : les joueurs peuvent à nouveau la compléter."
+                        >
+                          Rouvrir l&apos;affaire
+                        </button>
+                      </form>
                     ) : null}
                   </td>
                 </tr>
