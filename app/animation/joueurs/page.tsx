@@ -19,6 +19,8 @@ import {
 
 import BoShell from "@/components/animation/BoShell";
 import BoTabs from "@/components/animation/BoTabs";
+import AutoRefresh from "@/components/animation/AutoRefresh";
+import PlayerSheetButton from "@/components/animation/PlayerSheetButton";
 
 // Vue « Joueurs » du backoffice animateur (maquette BO-11, spec
 // §4.3), disposition fidèle à la maquette : un joueur par ligne —
@@ -63,7 +65,14 @@ export default async function JoueursPage({
     where: { id: session.user.sessionId },
     include: {
       sessionSteps: true,
-      memberships: { include: { user: true, playerSteps: true } },
+      memberships: {
+        include: {
+          user: {
+            include: { memberships: { select: { id: true } } },
+          },
+          playerSteps: true,
+        },
+      },
       deals: { include: { scheduleEntries: true, events: true, positions: true } },
     },
   });
@@ -225,6 +234,16 @@ export default async function JoueursPage({
         positionsLabel,
         statutLabel: signal?.statusLabel ?? "—",
         alertes,
+        // Fiche joueur en pop-up (S10e) : identité complète du joueur
+        // en mode simulation — email, téléphone, entrée, consentement.
+        email: membership.user.email,
+        phone: membership.user.phone ?? "",
+        createdAt: membership.createdAt.toISOString(),
+        consentAt:
+          membership.user.consentAt instanceof Date
+            ? membership.user.consentAt.toISOString()
+            : membership.user.consentAt,
+        sessionsJouees: membership.user.memberships.length,
       };
     })
     .sort((a, b) => a.fullName.localeCompare(b.fullName));
@@ -243,6 +262,9 @@ export default async function JoueursPage({
 
   return (
     <main className="anim-page bo-host">
+      {/* Passe S10e : le tableau vit pendant la séance — les
+          confirmations des joueurs arrivent sans F5. */}
+      <AutoRefresh intervalMs={10000} />
       <BoShell
         subtitle={`Vue Joueurs — ${rows.length} joueurs · ${
           currentStepNumber === null
@@ -337,6 +359,20 @@ export default async function JoueursPage({
                     >
                       Portefeuille
                     </Link>
+                    <PlayerSheetButton
+                      sheet={{
+                        fullName: row.fullName,
+                        email: row.email,
+                        phone: row.phone,
+                        createdAt: row.createdAt,
+                        consentAt: row.consentAt,
+                        statutLabel: row.statutLabel,
+                        cashCents: row.cashCents,
+                        positionsLabel: row.positionsLabel,
+                        sessionsJouees: row.sessionsJouees,
+                        alertes: row.alertes.map((a) => a.label),
+                      }}
+                    />
                     {row.alertes.some(
                       (alerte) => alerte.cls !== "al-soft"
                     ) ? (

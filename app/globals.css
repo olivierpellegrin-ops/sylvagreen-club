@@ -3172,3 +3172,76 @@ h1 {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   S10e - Fiche joueur en pop-up (vue Joueurs BO-11) : dialog natif,
+   fond assombri, fermeture par bouton / Échap / clic sur le fond.
+   --------------------------------------------------------------------------- */
+
+.sheet-dialog {
+  border: 0;
+  border-radius: 14px;
+  padding: 0;
+  width: min(520px, 92vw);
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.3);
+  color: #111827;
+}
+
+.sheet-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.sheet-head {
+  background: #111827;
+  color: #ffffff;
+  padding: 12px 16px;
+  border-radius: 14px 14px 0 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.sheet-head b {
+  font-size: 15px;
+}
+
+.sheet-sub {
+  font-size: 11px;
+  color: #7ee2ae;
+  white-space: nowrap;
+}
+
+.sheet-body {
+  padding: 16px;
+}
+
+.sheet-kv {
+  display: grid;
+  grid-template-columns: 190px 1fr;
+  gap: 8px 14px;
+  font-size: 13.5px;
+  margin: 0;
+}
+
+.sheet-kv dt {
+  color: #64748b;
+}
+
+.sheet-kv dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sheet-alertes {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  color: #c2410c;
+}
+
+.sheet-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
