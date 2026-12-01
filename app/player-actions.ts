@@ -20,6 +20,11 @@ import { requirePlayer } from "@/lib/player";
 // Server Actions uniquement, aucune API d'écriture ouverte.
 
 const dealIdSchema = z.string().min(1, "Affaire requise.");
+// Destination après l'ordre : catalogue par défaut, fiche affaire en
+// édition (S10g) — chemins internes uniquement (pas d'URL ouverte).
+const redirectToSchema = z
+  .string()
+  .refine((value) => value === "/" || value.startsWith("/affaires/"));
 const percentageSchema = z.coerce
   .number()
   .int()
@@ -35,6 +40,8 @@ function revalidatePlayerPages() {
 
 // Confirmation d'ordre (FO-3) : crée la position (le joueur détient
 // son jeton de saisie, S6d) et ramène au catalogue (panier visible).
+// En édition (S10g), la position existante est mise à jour et le
+// joueur revient sur la fiche de l'affaire, position à jour.
 export async function takePositionAction(formData: FormData): Promise<void> {
   const parsed = dealIdSchema.safeParse(formData.get("dealId"));
   if (!parsed.success) {
@@ -44,15 +51,17 @@ export async function takePositionAction(formData: FormData): Promise<void> {
   if (!pct.success) {
     redirect("/affaires/" + parsed.data);
   }
+  const next = redirectToSchema.safeParse(formData.get("redirectTo"));
   const { membership } = await requirePlayer();
   const result = await takePosition(membership.id, parsed.data, pct.data);
   revalidatePlayerPages();
+  revalidatePath("/affaires/" + parsed.data);
   if (!result.ok) {
     // L'écran d'ordre a déjà filtré les cas bloquants ; un échec ici
     // (concurrence, affaire close entre-temps) ramène à la fiche.
     redirect("/affaires/" + parsed.data);
   }
-  redirect("/");
+  redirect(next.success ? next.data : "/");
 }
 
 // Retrait d'une position du panier (tant que l'étape est ouverte),
