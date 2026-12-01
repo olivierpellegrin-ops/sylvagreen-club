@@ -802,6 +802,22 @@ h1 {
   min-width: 0;
 }
 
+/* Passe S10c : axe proportionnel aux mois réels — chaque phase est
+   positionnée à son mois (absolute), les périodes creuses restent en
+   fond neutre. Un événement ponctuel (sortie) garde une largeur
+   minimale visible. */
+
+.tl-axis {
+  position: relative;
+  background: #e6edf4;
+}
+
+.tl-axis .seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
 .tl-bar .ph-ACOMPTE {
   background: var(--sg-nav);
 }
