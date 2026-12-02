@@ -197,11 +197,7 @@ export default function PartChoice({
         <form action={takePositionAction} suppressHydrationWarning>
           <input type="hidden" name="dealId" value={dealId} />
           <input type="hidden" name="percentage" value={selectedPct} />
-          <input
-            type="hidden"
-            name="redirectTo"
-            value={editing || finishing ? `/affaires/${dealId}` : "/"}
-          />
+          <input type="hidden" name="redirectTo" value="/" />
           <button type="submit" className="pbtn big" disabled={insufficient}>
             {editing
               ? "Modifier ma position"

@@ -290,10 +290,20 @@ export async function passPlayerStep(membershipId: string): Promise<boolean> {
   const currentStep = openStepOf(membership.session.sessionSteps);
   if (currentStep === null) return false;
 
+  // Passe S10s (Olivier 02/12) : « Je passe » est une action légitime
+  // et VALIDÉE dans la pause — l'heure du clic est conservée
+  // (confirmedAt) pour que l'écran projeté garde le joueur à sa
+  // place réelle dans l'ordre de validation, avec son timing
+  // (« je passe à 14:32 »), au lieu de le reléguer en fin de rang.
   await prisma.playerStep.upsert({
     where: { membershipId_step: { membershipId, step: currentStep } },
-    create: { membershipId, step: currentStep, status: "PASSED" },
-    update: { status: "PASSED" },
+    create: {
+      membershipId,
+      step: currentStep,
+      status: "PASSED",
+      confirmedAt: new Date(),
+    },
+    update: { status: "PASSED", confirmedAt: new Date() },
   });
   return true;
 }
