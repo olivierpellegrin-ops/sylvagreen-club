@@ -111,12 +111,19 @@ export function buildClubSignals(
       };
     }
     if (status === "PASSED") {
+      // Passe S10s (Olivier 02/12) : « je passe » est une validation
+      // légitime et horodatée — le joueur garde son timing (« je
+      // passe à 14:32 ») et l'écran projeté le range à sa place
+      // réelle dans l'ordre de validation (tri sur confirmedAt,
+      // posé par passPlayerStep). Les passes FORCÉS par l'animateur
+      // (fin d'étape) restent sans heure : ce ne sont pas des
+      // validations du joueur.
       return {
         membershipId: membership.id,
         firstName,
         fullName,
         statusLabel: "je passe",
-        detail: "",
+        detail: confirmedAt ? `à ${timeFormatter.format(confirmedAt)}` : "",
         signalClass: "sig-off",
         ordersLabel: ordersLabelOf(orders, status),
         confirmedAt,

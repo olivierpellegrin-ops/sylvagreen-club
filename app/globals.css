@@ -3174,6 +3174,26 @@ h1 {
   font-size: 12px;
 }
 
+/* Passe S10s : bandeaux d'événements révélés sous le pourcentage
+   de chaque jauge — l'historique de ce que l'affaire a vécu
+   (transformation + message du sinistre), en orange, couleur
+   « aléa » de la charte. */
+.j-evts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.j-evt {
+  border: 1px solid rgba(224, 146, 74, 0.75);
+  background: rgba(194, 106, 26, 0.28);
+  color: #f8d9b8;
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
 @media (max-width: 960px) {
   .j-grid {
     grid-template-columns: 1fr;

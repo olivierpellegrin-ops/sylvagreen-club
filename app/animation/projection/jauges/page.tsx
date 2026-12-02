@@ -36,6 +36,35 @@ interface TuileAffaire {
   pct: number;
   complete: boolean;
   scenario: boolean;
+  // Passe S10s : date de fermeture (tri historique) et événements
+  // révélés (bandeaux oranges sous la jauge).
+  fermeeLe: Date;
+  evenements: ReadonlyArray<{ id: string; texte: string }>;
+}
+
+// Passe S10s (Olivier 02/12) : la transformation vécue par
+// l'affaire, en phrase lisible avec son paramètre (« Décalée de
+// 20 mois », « Réduite de 20 % »), complétée du message révélé
+// (libellé du sinistre) dans le bandeau.
+function phraseEvenement(
+  transformation: string,
+  param: number | null
+): string {
+  const p = param ?? 0;
+  switch (transformation) {
+    case "DELAY":
+      return `Décalée de ${p} mois`;
+    case "SUSPEND":
+      return `Suspendue ${p} mois`;
+    case "REDUCE":
+      return `Réduite de ${p} %`;
+    case "INCREASE":
+      return `Augmentée de ${p} %`;
+    case "CLOSE":
+      return "Clôturée";
+    default:
+      return transformation;
+  }
 }
 
 export default async function ProjectionJaugesPage() {
@@ -59,6 +88,12 @@ export default async function ProjectionJaugesPage() {
         include: {
           positions: {
             select: { membershipId: true, investedCents: true },
+          },
+          // Passe S10s : bandeaux d'événements révélés sous la
+          // jauge — l'historique de ce que l'affaire a vécu.
+          events: {
+            where: { isRevealed: true },
+            orderBy: { anchorMonth: "asc" },
           },
         },
       },
@@ -125,13 +160,30 @@ export default async function ProjectionJaugesPage() {
           : 0,
       complete: deal.status === "CLOSED",
       scenario: deal.status === "SCENARIO_RUNNING",
+      fermeeLe: deal.updatedAt,
+      evenements: deal.events.map((event) => ({
+        id: event.id,
+        texte: `${phraseEvenement(
+          event.transformation,
+          event.transformationParam
+        )} · ${event.label}`,
+      })),
     };
   });
 
-  // Affaires vivantes d'abord (coup de cœur en tête, puis note
-  // décroissante), affaires complètes en dessous.
+  // Passe S10s (Olivier 02/12) : les affaires vivantes passent
+  // devant (coup de cœur en tête, puis note décroissante) ; les
+  // affaires closes forment l'HISTORIQUE derrière elles, de la
+  // plus récemment fermée à la première fermée (la plus vite
+  // bouclée termine tout à droite). Date de fermeture =
+  // updatedAt du deal : l'écriture qui pose CLOSED (remplissage
+  // ou clôture forcée) est la dernière qui touche une affaire
+  // close, l'horodatage fait foi.
   tuiles.sort((a, b) => {
     if (a.complete !== b.complete) return a.complete ? 1 : -1;
+    if (a.complete && b.complete) {
+      return b.fermeeLe.getTime() - a.fermeeLe.getTime();
+    }
     if (a.isCoupDeCoeur !== b.isCoupDeCoeur) return a.isCoupDeCoeur ? -1 : 1;
     if (a.note !== b.note) return b.note - a.note;
     return a.nom.localeCompare(b.nom);
@@ -206,6 +258,15 @@ export default async function ProjectionJaugesPage() {
                     <span className="j-scen">scénario en cours</span>
                   ) : null}
                 </div>
+                {t.evenements.length > 0 ? (
+                  <div className="j-evts">
+                    {t.evenements.map((evenement) => (
+                      <div key={evenement.id} className="j-evt">
+                        {evenement.texte}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             );
           })}

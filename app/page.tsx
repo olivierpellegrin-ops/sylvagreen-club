@@ -108,10 +108,18 @@ export default async function CataloguePage() {
   );
 
   // Catalogue : affaires apparues à l'étape courante, triées par note.
+  // Passe S10s (Olivier 02/12) : en fin de partie, TOUTES les
+  // affaires apparues restent au catalogue (trace complète de la
+  // simulation, y compris les affaires entrées à un jalon
+  // ultérieur) — l'ancien `lte: currentStep ?? 0` ne gardait que
+  // les affaires du départ et faisait disparaître les autres dès la
+  // résolution. Les PROGRAMMED jamais apparues restent masquées.
   const deals = await prisma.deal.findMany({
     where: {
       sessionId: membership.sessionId,
-      appearAtStep: { lte: currentStep ?? 0 },
+      ...(currentStep === null
+        ? { status: { not: "PROGRAMMED" } }
+        : { appearAtStep: { lte: currentStep } }),
     },
     orderBy: [{ credibilityNote: "desc" }, { name: "asc" }],
     include: {
